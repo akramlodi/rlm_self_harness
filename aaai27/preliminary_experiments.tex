@@ -5,14 +5,31 @@
 \providecommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
 \providecommand{\verdict}[1]{\textsf{#1}}
 
-\section{Preliminary Optimization Runs}
+\section{Development History and Preliminary Runs}
 \label{sec:diag}
 
-\emph{These runs predate the study in Section~\ref{sec:setup}. They use a
+\emph{These runs predate the study described in the Experimental Protocol
+section. They use a
 different backbone (DeepSeek-V3.2) and a development branch with three extra
 mechanisms that are not part of the study configuration. They exercised the
 loop and informed its design. They are reported for transparency, not as the
 paper's results.}
+
+\subsection{From development failures to the reported loop}
+
+The retained development record separates three statuses. First, mechanisms
+that affected the reported run are part of the executed method: the runtime
+finalization reserve, independent-candidate screening, the round-10
+re-attribution, and the adaptive change to
+$\tau_{\mathrm{imp}}=.01$. Second, refinement was implemented and enabled but
+never triggered; the preceding appendix specifies it as an inactive mechanism,
+not an executed stage. Third, the experiments below used a different model and
+additional development-only mechanisms. They exposed recurring non-submission,
+non-activation, attribution noise, and small validation deltas, and informed
+the eventual emphasis on explicit finalization, separately screened
+single-surface edits, and a stricter improvement guard. They are diagnostic
+lineage rather than ablations: they do not isolate the causal contribution of
+any one change.
 
 Validation tells the loop \emph{whether} an edit beat its incumbent, but not
 \emph{why}. The per-length regression margins $\tau_\ell$ are also constants,
@@ -214,7 +231,8 @@ independently for the two harnesses, but validation compares them on the same
 instances. The margins therefore overstate the noise, and a paired version
 would tighten them. Each study is a single trajectory, with no run that
 disables the post-mortem, so its benefit is not yet measured. Held-out sets are
-small: 8 instances per length, drawn from two record collections. The code is
-on branch \texttt{ELIAZ-LAST-SHOT} (commits \texttt{960fb7c6},
-\texttt{2700c628}, \texttt{c1e3353b}; post-mortem first added in
-\texttt{b961b4ce}).
+small: 8 instances per length, drawn from two record collections. We therefore
+report these studies only as development history, not as independently
+reproducible ablations. Their relevant mechanisms, settings, and measured
+outcomes are stated in this section; no external development branch or code
+artifact is assumed to accompany the submission.

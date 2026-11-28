@@ -6,7 +6,8 @@
 % defined there.
 \begin{figure*}[t]
     \centering
-    \begin{lstlisting}[style=harness, gobble=4]
+    \begin{lstlisting}[style=harness, gobble=4, basicstyle=\ttfamily\tiny,
+      numberstyle=\ttfamily\tiny\color{lstnum}]
     # shrlm/rlm_harness.py: the ten surfaces Self-Harness may edit (S1 to S10).
     
     # Condensed for visibility; the full literal appears in the appendix.
@@ -74,8 +75,9 @@
         return []
     \end{lstlisting}
     \caption{Sparse reference harness \hzero{} and its ten editable surfaces,
-    each a declared field or group of fields (S8 has two builders). The configured
-    study starts from \texttt{H0*R}, described in Appendix~\ref{app:surfaces}.
+    each a declared field or group of fields (S8 has two builders). Optimization
+    starts from this harness; \hzerostar{} (described in the Runtime and
+    Initial Harness appendix) is a reference point, not a seed.
     S1 is condensed for display; Figure~\ref{fig:full-repl-contract} gives the
     full \hzero{} S1 template. S10 advertises a name/description index and loads
     bodies on demand; token cost depends on exposure in conversation history or

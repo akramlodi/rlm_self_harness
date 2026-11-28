@@ -11,7 +11,9 @@ Model weights, decoding configuration, verifier, resource limits, and editable
 surface schema remain fixed.
 
 \paragraph{Optimization split.}
-The ten-round run blends nominal 8K, 16K, and 32K contexts. Mining and
+The ten-round run blends nominal 8K, 16K, and 32K contexts.
+\SC{Needs clarification on the definition of context size. Number of token in each single instance?}
+Mining and
 validation tasks are role-disjoint. Each fully evaluated subject has 24
 validation tasks (eight per length) and three attempts per task. The loop starts
 from sparse \hzero{}; its final promoted incumbent is denoted \shrlm. Validation
@@ -34,14 +36,15 @@ Round ceiling / patience $T,p$ & 10 / 3; temporarily 15 / 4, unenforced \\
 $\tau_\ell$ (8K / 16K / 32K) & .143542 / .143708 / .243833 \\
 $\tau_{\mathrm{imp}}$ & 0 (R1--R5); .01 (R6--R10) \\
 Cost band & $[0.5,3.0]\times$; recorded, not enforced \\
-Fallbacks & re-attribution; one wrong-format refinement \\
+Fallbacks & re-attribution (R10); no refinement executed \\
 RLM caps & 45+3 iterations; depth 3; \$2; 3600 s \\
 Decoding & temperature 0; top-$p$ .95; 8192 output tokens \\
 \bottomrule
 \end{tabular}
 \caption{Executed OOLONG-Pairs optimization profile. The threshold change is
 an adaptive intervention, not a pre-specified schedule. Cost is measured for
-every decision but does not gate promotion in this run.}
+every decision but does not gate promotion in this run. The optional refinement
+branch was enabled but never activated (Supplement Appendix~C).}
 \label{tab:study-settings}
 \end{table}
 
@@ -54,9 +57,8 @@ promoted. During continuation the operational ceiling and patience were also
 temporarily relaxed from 10/3 to 15/4 with patience unenforced, then restored
 to 10/3 after round nine. No candidate decision changes under the restored
 stopping rule because no three-round rejection streak occurred. The .01
-threshold is operational, not statistically calibrated. We report these
-interventions because concealing them would overstate the pre-specification
-and reproducibility of the search.
+threshold is operational, not statistically calibrated. 
+
 
 \paragraph{Frozen comparisons.}
 We compare four immutable conditions, all using the same frozen model endpoint:
@@ -77,8 +79,7 @@ We compare four immutable conditions, all using the same frozen model endpoint:
 The primary frozen test contains 48 OOLONG-Pairs tasks, 16 at each of 8K, 16K,
 and 32K, with two fresh attempts per task (96 runs per method). A second frozen
 test contains 40 tasks at a nominal 262K window, also with two attempts (80 runs
-per method). We never replace failed attempts: wrong-format and resource
-terminations receive zero quality. For transfer, we apply \hzero{},
+per method). For transfer, we apply \hzero{},
 \hzerostar{}, and the frozen round-10 harness without further optimization to
 the same 40-query full-corpus OBLIQ-Bench Math split, two attempts per query,
 scored by NDCG@10.
@@ -105,8 +106,11 @@ For the frozen audit we instead retain the full benefit-oriented vector
 where $T,C,E,I$ are tokens, provider cost, terminal failures, and instability.
 If neither $A\succ_P B$ nor $B\succ_P A$, the evidence supports a trade-off,
 not a single winner. This prevents a small quality increase from hiding an
-arbitrarily large resource regression. We do not collapse $\mathbf{z}$ into a
-post hoc scalar or use it to rewrite promotion history. Thus, ``Pareto-aware''
-refers specifically to frozen comparison and deployment audit; the executed
+arbitrarily large resource regression. 
+``Pareto-aware'' refers specifically to frozen comparison and deployment audit; the executed
 optimizer remains a constrained scalar-quality search. Provider cost does not
-include host compute.
+include host compute. Because the deterministic host computation used by
+$\lambda$-RLM is unpriced, formal resource-dominance claims are restricted to
+the three generic harnesses; $\lambda$-RLM is reported as a specialized
+quality-and-reliability reference rather than a fully cost-comparable point on
+that frontier.

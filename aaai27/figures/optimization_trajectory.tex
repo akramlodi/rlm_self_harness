@@ -2,6 +2,7 @@
 \centering
 \begin{minipage}{.46\linewidth}
 \centering
+\resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[
   x=.64cm,y=12cm,
   accepted/.style={circle,draw=editgreen,fill=white,line width=1.15pt,minimum size=5.4pt,inner sep=0pt},
@@ -64,6 +65,7 @@
   \draw[fixgrey!62,densely dashed,line width=1.05pt] (6.05,-.060) -- (6.45,-.060);
   \node[anchor=west] at (6.55,-.060) {abandoned branch};
 \end{tikzpicture}
+}
 \end{minipage}%
 \hfill
 \begin{minipage}{.52\linewidth}
@@ -105,21 +107,21 @@ by checking every sibling experiment directory in this lineage.}
 % against the real harness.json snapshots at each round (not the short
 % behavioral_change summaries, which omit one of round 10's two insertions).
 \newcommand{\diffsame}[1]{%
-  \noindent\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\ttfamily\small\phantom{+ }#1}\par\vspace{2pt}}
+  \noindent\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\ttfamily\footnotesize\phantom{+ }#1}\par\vspace{1pt}}
 \newcommand{\diffadd}[2]{%
-  \noindent\colorbox{#1}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\ttfamily\small+\ #2}}\par\vspace{2pt}}
+  \noindent\colorbox{#1}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\ttfamily\footnotesize+\ #2}}\par\vspace{1pt}}
 % Round-number badge for card titles: black text, background matching that
 % round's own row fill color (not colored text) -- tight padding so it reads
 % as a small tag rather than a full-size colorbox.
 \newcommand{\rbadge}[2]{{\setlength{\fboxsep}{1.5pt}\colorbox{#1}{\textcolor{black}{#2}}}}
 
-\begin{figure*}[p]
+\begin{figure*}[t]
 \centering
-\setlength{\fboxsep}{4pt}
+\setlength{\fboxsep}{2pt}
 \begin{tcolorbox}[
   enhanced, colback=white, colframe=black!35, boxrule=0.5pt,
-  arc=2pt, left=3pt, right=3pt, top=3pt, bottom=4pt,
-  colbacktitle=black!8, coltitle=black, fonttitle=\bfseries\small,
+  arc=2pt, left=2pt, right=2pt, top=1pt, bottom=2pt,
+  colbacktitle=black!8, coltitle=black, fonttitle=\bfseries\footnotesize,
   title={S2---decomposition instruction (promoted round \rbadge{r4fill}{4})}
 ]
 \diffsame{Start by probing `context' to understand what you have, then decide how the task breaks into steps.}
@@ -127,11 +129,11 @@ by checking every sibling experiment directory in this lineage.}
 \diffadd{r4fill}{Store the required categories in a variable and print them to confirm they match the task.}
 \end{tcolorbox}
 
-\vspace{4pt}
+\vspace{2pt}
 \begin{tcolorbox}[
   enhanced, colback=white, colframe=black!35, boxrule=0.5pt,
-  arc=2pt, left=3pt, right=3pt, top=3pt, bottom=4pt,
-  colbacktitle=black!8, coltitle=black, fonttitle=\bfseries\small,
+  arc=2pt, left=2pt, right=2pt, top=1pt, bottom=2pt,
+  colbacktitle=black!8, coltitle=black, fonttitle=\bfseries\footnotesize,
   title={S3---execution instruction (cumulative promoted edits from rounds
     \rbadge{r1fill}{1}, \rbadge{r2fill}{2}, \rbadge{r5fill}{5}, and
     \rbadge{r10fill}{10})}
@@ -144,11 +146,11 @@ by checking every sibling experiment directory in this lineage.}
 \diffadd{r10fill}{After any reclassification, you MUST rebuild the user-to-category mapping and regenerate all pairs from scratch using the updated classifications. Do not reuse a previously computed user set or pair list after any classification change.}
 \end{tcolorbox}
 
-\vspace{4pt}
+\vspace{2pt}
 \begin{tcolorbox}[
   enhanced, colback=white, colframe=black!35, boxrule=0.5pt,
-  arc=2pt, left=3pt, right=3pt, top=3pt, bottom=4pt,
-  colbacktitle=black!8, coltitle=black, fonttitle=\bfseries\small,
+  arc=2pt, left=2pt, right=2pt, top=1pt, bottom=2pt,
+  colbacktitle=black!8, coltitle=black, fonttitle=\bfseries\footnotesize,
   title={S4---verification instruction (promoted round \rbadge{r7fill}{7})}
 ]
 \diffsame{Check your candidate answer before setting `answer["ready"] = True'.}
@@ -157,18 +159,11 @@ by checking every sibling experiment directory in this lineage.}
 \diffadd{r7fill}{Correct the underlying issue (e.g., reclassify affected questions, regenerate pairs) and re-verify before submitting.}
 \end{tcolorbox}
 
-\caption{Full retained field values for every surface changed in the frozen
-round-10 harness, shown as a diff against the initial $H_0$ text: a plain line
-is retained verbatim from $H_0$; a ``+'' line is new text, colored by the
-round that added it (round number colored to match in each card's title).
-S3 draws on four rounds, each shown in its own color; round 10 contributes
-two separate insertions, one in the middle of the existing text and one at
-the end, not a single trailing append. Every edit to these three surfaces was
-a pure addition -- no span of the original text was altered or removed, so
-no ``-'' lines appear anywhere. Unlike Figure~\ref{fig:optimization-trajectory},
-this figure does not summarize the edits: it reproduces the full text from
-the saved harness artifacts, diffed directly against the real per-round
-harness snapshots (not the short per-candidate change summaries, which omit
-one of round 10's two insertions).}
+\caption{Diff against the initial $H_0$ text for the three surfaces changed in
+the frozen round-10 harness: plain lines are retained verbatim; ``+'' lines
+are new text, colored by the round that added them. Every edit is a pure
+addition, so no ``-'' lines appear. S3 accumulates edits from four rounds;
+round 10 contributes two separate insertions, not one. Reproduced from the
+real per-round harness snapshots, not the shorter per-candidate summaries.}
 \label{fig:final-surface-edits}
 \end{figure*}

@@ -2,29 +2,31 @@
 \section{Runtime and Initial Harness}
 \label{app:surfaces}
 
-The implementation described here is the repository's main branch at revision
-\texttt{5ae009e9}, with both study configurations inspected on November 15,
-2026. These are implementation specifications for the forthcoming
-study, not experimental results. The study's eventual launch revision, frozen
-configuration, split manifest, and initial/final harness hashes must accompany
-its results.
+This appendix gives the implementation specification used by the reported
+study. It is intended to be read without a separate code or artifact upload:
+the initial harnesses, fixed prompt text, editable surfaces, executed
+configuration, split identities, and aggregation rules needed to interpret the
+results are included below. We report content and manifest hashes as provenance
+identifiers, but do not rely on a repository revision or external package.
 
 \paragraph{Initialization.}
 \hzero{} supplies a minimal REPL contract and generic instruction strings, a
 disabled runtime policy, the default metadata formatter, empty helper and skill
 libraries, and accepting answer middleware. \hzerostar{} replaces S1 with the
 upstream-style system prompt, leaves S2--S5 empty, and enables the orchestrator
-addendum. \texttt{H0*R}, a hand-written reference, additionally replaces
-S1's recursive-call description and supplies a hand-authored S2 example. That
-example distinguishes a bare completion from a child with its own REPL, splits
-line-oriented input into batches of 300, requests label counts, merges counts in
-Python, and retries a chunk after a parse failure. It was informed by development
-observations. Optimization starts from \hzero{}, not from \texttt{H0*R}, so the
+addendum. Optimization starts from \hzero{}, not from \hzerostar{}, so the
 learned harness can be compared against the hand-written one rather than seeded
 by it. The \texttt{initial} evaluation condition loads the exact
 saved round-one harness rather than substituting a reference from today's
-registry. Figure~\ref{fig:edit-surfaces} and Figure~\ref{fig:full-repl-contract}
-show the sparse \hzero{} reference.
+registry. Table~\ref{tab:surfaces} specifies every editable surface, and
+Figure~\ref{fig:edit-surfaces} maps those surfaces onto the sparse \hzero{}
+builder. Figure~\ref{fig:full-repl-contract} then gives \hzero{}'s complete S1
+REPL contract rather than the condensed display text used in the overview.
+Figure~\ref{fig:h0star-construction} gives the complete \hzerostar{} registry
+construction. Finally, Figures~\ref{fig:rlm-system-prompt} and
+\ref{fig:orchestrator-addendum} reproduce its full S1 system prompt and the
+fixed addendum appended by the runtime. Together these listings make both
+baseline definitions explicit without relying on an unsubmitted artifact.
 
 \paragraph{Execution contract.}
 S1--S5 are concatenated into one system prompt; a clause referring to early turns
@@ -34,7 +36,10 @@ Bare \texttt{llm\_query} calls and leaves at the recursion limit are completions
 without that REPL. Printed code output joins accumulated message history;
 input-as-variable does not prevent code from printing input records. The normal
 answer path uses the REPL answer dictionary, while iteration exhaustion can
-invoke the runtime's final-answer fallback. Admission checks preserve specified
+invoke the runtime's final-answer fallback. A separate, newer finalization
+reserve forces in-band submission before exhaustion rather than falling back
+after it (the Fork Modifications to the RLM Runtime section below). Admission
+checks preserve specified
 interfaces and caps, not a formal proof of arbitrary generated code's behavior.
 
 % AAAI: full-width table* for the long per-surface descriptions.
@@ -73,325 +78,392 @@ variable need not be model visible. If printed or forwarded it incurs input
 tokens, potentially on later turns while it remains in history. Neither loading
 a body nor advertising it proves that its procedure was followed.
 
-\input{aaai27/figures/Figure_1}
-\input{aaai27/figures/Figure_A1}
+\section{Fork Modifications to the RLM Runtime}
+\label{app:rlm-changes}
 
-\section{Mining, Diagnosis, and Evidence Selection}
-\label{app:mining}
+This repository forks \texttt{alexzhang13/rlm}. One runtime change is
+orthogonal to the ten Self-Harness surfaces (Table~\ref{tab:surfaces}): it is
+enforced by the runtime itself, not proposable, and applies identically
+regardless of which harness is loaded. It is documented here rather than
+folded into the harness description above.
 
-Final-answer verification supplies pass/fail and an outcome category. Eligible
-failed runs are sent to a fixed-model attributor; passing runs and configured
-environment-owned exclusions are not sent through failure attribution. Excluded,
-unattributed, and rejected records remain visible in accounting. Each diagnosis
-records an inferred mechanism, location and causal status, supporting operation
-references, and uncertainty. Structural absence of recursion can be observed
-directly; semantic correctness and root-versus-child causality are not implied
-by final-answer scoring.
+\paragraph{Motivation.} Development traces on OBLIQ-Bench Math showed \hzero{}
+repeatedly spending its entire iteration budget on substantively correct
+reasoning without ever reaching the line that sets
+\texttt{answer["ready"] = True}: the run terminates unsubmitted and is scored
+as a format/no-answer failure despite having assembled a usable answer in REPL
+state.
 
-The attributor must distinguish skipped records, wrong or uncertain labels, and
-incorrect aggregation or predicates. Missing answer elements alone do not prove
-input loss. It must account for observed checks and repairs, and distinguish
-missing evidence from evidence that an action was omitted. For
-\texttt{incomplete\_coverage}, a structured basis records status, input scope,
-loss observation, and counterevidence. Statuses \texttt{not\_established} and
-\texttt{contradicted} normalize to \texttt{OTHER}/\texttt{UNATTRIBUTED}, rather
-than authorizing a coverage edit. Host acceptance verifies schema, vocabulary,
-field bounds, and resolvable references, not the truth of a causal explanation.
-Attribution response attempts default to three; transport retries are separate.
+\paragraph{Mechanism.} \texttt{RLM} now accepts \texttt{finalization\_iterations}
+(turns) and \texttt{finalization\_timeout} (seconds), both zero by default. A
+new \texttt{rlm.core.run\_control.RunControl} tracks one of two phases,
+\texttt{WORK} or \texttt{FINALIZE}, for a completion tree: a child
+\texttt{rlm\_query} call inherits its parent's absolute wall-clock deadlines
+rather than deriving its own, so the wall-clock reserve is tree-wide, while the
+turn-count reserve is local to each recursion level. A run enters
+\texttt{FINALIZE} once its current iteration reaches
+\texttt{max\_iterations}$-$\texttt{finalization\_iterations}, or once wall
+time reaches \texttt{max\_timeout}$-$\texttt{finalization\_timeout}, whichever
+comes first. Once in \texttt{FINALIZE}, \texttt{llm\_query},
+\texttt{llm\_query\_batched}, and \texttt{rlm\_query} are refused in-band (the
+call returns a fixed \texttt{SUBCALL\_REFUSED} string instead of executing),
+and that turn's user-facing prompt appends an explicit instruction not to
+start new sub-calls and to submit from existing REPL state. A new
+\texttt{submit(value)} tool, added to the reserved-name set alongside
+\texttt{llm\_query}/\texttt{rlm\_query} (Table~\ref{tab:surfaces} and the
+Self-Harness Optimization section describe the ordinary two-statement answer
+path), sets
+\texttt{answer["content"]} and \texttt{answer["ready"] = True} in one call, so
+a model assembling its answer under time pressure cannot run out of turns
+between the two statements the ordinary path requires. No surface lets a
+proposed harness alter the refusal text, the phase boundary, or the deadline
+arithmetic; a harness can only be run with or without a nonzero reserve.
 
-\paragraph{Clustering and routing.}
-Records cluster by exact agreement on
-% AAAI: split over two lines so it fits the single column.
-\[
-\begin{aligned}
-\phi(r)=(&\text{outcome cause},\ \text{recorded failing level},\\
-          &\text{causal status},\ \text{mechanism}).
-\end{aligned}
-\]
-The signature mixes observed outcomes with model-inferred fields; it is not a
-verified causal label. Patterns rank first by distinct-instance support, then
-actionability, then a deterministic signature tie-break. Attempt support is
-recorded separately. Minimum support two is a flag, not automatic deletion.
-Three representatives and a fixed actionability heuristic guide reading order:
-weights are 0.4 causal status, 0.3 grounding availability, 0.2 known mechanism,
-and 0.1 normalized-description homogeneity. The last term uses distinct text
-strings, not semantic embeddings; the score is not a calibrated success
-probability.
+\paragraph{Configuration.} Both reserves default to zero (disabled), so
+existing callers and tests are unaffected; \texttt{shrlm}'s
+\texttt{CapsConfig} and \texttt{ValidationCaps} validate any nonzero value
+against the corresponding hard cap at construction. The OOLONG-Pairs profile
+sets \texttt{finalization\_iterations=3} and
+\texttt{finalization\_timeout=600} against
+\texttt{max\_iterations=45}/\texttt{max\_timeout=3600}s (scaled to 60s in the
+smoke profile; see the Experimental Protocol and Provenance section below);
+the OBLIQ-Bench Math profile leaves both
+at zero, so its 30-iteration runs have no finalization phase. The same change
+raised the library default \texttt{max\_iterations} from 30 to 45.
 
-\begin{table}[t]
+\section{Departures from the Proposed Self-Harness Algorithm}
+\label{app:framework-changes}
+
+This implementation targets the self-harnessing idea in
+\citet{zhang2026selfharness}, not a literal reproduction of its reference
+implementation. A direct source comparison against that paper's public code
+(commit \texttt{2720dbb3}, reviewed 2026-10-04) identified deliberate
+departures, summarized in Table~\ref{tab:framework-diff} and detailed below.
+The main paper's Self-Harness Optimization section and its round-diagram figure describe
+the resulting loop directly, without re-deriving it from the original paper's
+algorithm.
+
+\begin{table*}[t]
 \centering\small
-\begin{tabularx}{\linewidth}{@{}Xl@{}}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}p{0.17\textwidth}XX@{}}
 \toprule
-Mechanism & Eligible surfaces (primary first) \\
+Dimension & Proposed design (\citet{zhang2026selfharness}, public code) & This implementation \\
 \midrule
-REPL contract misuse & S1, S9, S10, S4 \\
-Task objective misinterpretation & S2, S3, S4, S10 \\
-Whole-input subcall collapse & S2, S3, S10, S6 \\
-Incomplete coverage & S2, S4, S3, S10 \\
-Redundant decomposition & S2, S3, S10 \\
-Misaligned unit & S2, S10 \\
-Depth degradation & S3, S6, S2 \\
-Insufficient recursion & S3, S2, S6 \\
-Bare completion substituted for recursion & S3, S1, S10 \\
-Premature termination & S4, S9, S3 \\
-Skipped verification & S4, S9, S10 \\
-Swallowed subcall error & S5, S3, S6 \\
-Iteration budget exhaustion & S6, S3, S1, S10, S5$^{\dagger}$ \\
-Unparsed child output & S7, S3, S5, S8$^{\dagger}$ \\
-REPL execution fault & S8, S10, S3, S1, S5$^{\dagger}$ \\
-Answer serialization failure & S9, S4, S10 \\
-Lossy aggregation & S3, S4, S8$^{\dagger}$ \\
-Unconsulted procedure & S10, S3, S2 \\
-Other & S1--S10 \\
+Diagnosis & Failed traces normalized into stages; the diagnosing LLM supplies its own terminal cause, mechanism, criticality, and recovery status, in free text. & Verifier owns pass/fail and outcome category; diagnosis is restricted to a closed, predefined mechanism/causal-status vocabulary with explicit uncertainty (Mining, Diagnosis, and Evidence Selection, below). \\
+Candidate composition & Each admitted candidate is evaluated individually, and the accepted subset is additionally merged into one harness and evaluated again. & Each admitted edit is a complete harness differing from the incumbent on one surface; candidates are screened and ranked, and only the top-ranked one is validated. Candidates are never merged, in this round or across rounds (Self-Harness Optimization section). \\
+Edit granularity & One hook alias can change several underlying functions at once, coupling a capability and the instruction that invokes it. & Exactly one surface changes per candidate; the same pattern may be attacked on several surfaces, but only as separate candidates on an exact (pattern, surface) pair (Proposal, Materialization, and History, below). \\
+Acceptance rule & Neither split's (train, heldout) aggregate pass rate may fall, and at least one must rise. & A per-stratum margin calibrated from the incumbent's own evaluation noise must hold at every input-size stratum, and the macro-mean improvement must separately clear a threshold (Equation~\ref{eq:promotion}); any one stratum can veto a macro improvement. \\
 \bottomrule
 \end{tabularx}
-\caption{Human-defined, many-to-many routing (taxonomy 3.4.0).
-An \texttt{UNATTRIBUTED} diagnosis has no eligible route, including when its
-mechanism is Other. $\dagger$ denotes additional operation-evidence requirements.}
-\label{tab:routes}
-\end{table}
+\caption{Deliberate departures from the proposed algorithm, identified by
+direct source comparison. Neither column is a complete account of either
+codebase; see the discussion below for the reasoning behind each row
+and for a known gap this implementation has not closed.}
+\label{tab:framework-diff}
+\end{table*}
 
-Conditional S8 eligibility requires a complete cited operation; unparsed child
-output additionally requires child-response evidence. Conditional S5 eligibility
-requires an observed error and a subsequent complete operation. These are
-structural opportunities to intervene, not proof of successful recovery or an
-effective proposed fix. Aggregation errors route to S3/S4 or supported S8;
-S9 remains limited to answer-visible properties.
+\paragraph{Independent candidates, single winner, no merge.}
+Composing multiple edits into one harness without individually attributing
+their separate contributions was already a tradeoff this implementation had
+made before the comparison; the earlier design merged every admitted edit into
+one combined candidate with one shared promotion decision, never evaluating
+members individually. The change away from that design, landed
+2026-11-02, replaced it with the current screening tournament (Self-Harness
+Optimization section): each admitted edit becomes its own harness, screened and
+ranked against the incumbent, and only the top-ranked candidate is fully
+validated. This is closer to the proposed design's per-candidate evaluation
+than the earlier merge-only design was, but it still departs from the
+proposed design in the other direction: the proposed design's accepted
+subset can compose into one promoted harness in a single round, while this
+implementation never composes more than one surface's edit per round,
+trading a potentially faster multi-surface round for making each promoted
+edit's measured effect attributable to exactly one surface.
 
-\paragraph{Bounded evidence.}
-The attribution digest defaults to 12,000 characters. Proposal evidence defaults
-to 32,000 characters, separately from the 12,000-character history budget.
-These are component budgets, not a total prompt cap. A compact pattern inventory
-is supplemented by up to $\min(k,4)$ expanded patterns, preferring distinct
-actionable mechanisms before additional signatures/context. Inventory-only
-patterns do not authorize proposals. Evidence follows cited child calls and
-relevant parsing, merging, or filtering operations, with nearby input definitions,
-consumers, and corrections. Whole code operations are retained where they fit;
-required operations that cannot fit are omitted with scope markers rather than
-presented as complete fragments. Outputs and prose may be shortened. A passing
-contrast sharing operation names can be included when available. This improves
-context for comparison but guarantees neither full causal context nor balanced
-surface coverage.
+\paragraph{One surface per candidate, never coupled.}
+A proposed edit that needs a capability and a caller together (for example, an
+S8 helper and the S3 instruction that invokes it) cannot be admitted as one
+candidate under this host; it requires two candidates on two surfaces,
+competing independently in the same screening tournament rather than arriving
+coupled. This keeps a promoted edit's attribution unambiguous, at the cost of
+sometimes requiring an extra round to connect a capability to the instruction
+that calls it.
 
-\section{Proposal, Materialization, and History}
-\label{app:proposal}
+\paragraph{Verifier-grounded, closed-vocabulary diagnosis.}
+Fixing the verifier as the sole authority on pass/fail, and routing every
+diagnosis through a closed mechanism/causal-status vocabulary
+(Table~\ref{tab:routes}), avoids synonym fragmentation across differently
+worded LLM diagnoses of the same failure. The tradeoff is that a genuinely
+novel failure mechanism the vocabulary does not anticipate is routed to
+\texttt{Other} rather than named.
 
-One response under \texttt{proposal-selection/v2} selects evidence-supported
-pattern/surface interventions before supplying replacement payloads; these are
-not separate selection and generation calls. Each admitted candidate occupies
-one exact (pattern, surface) pair: the same pattern may be attacked on several
-surfaces, and the same surface may carry edits for different patterns, but a
-pair cannot be claimed twice. Rejected entries reserve nothing. At most $k$
-candidates are admitted, with fewer or zero allowed. Every admitted candidate is
-materialized as its own complete harness, the incumbent with one surface
-changed; candidates are never composed with each other. Three short explanation
-fields identify incumbent behavior, unresolved observed failure, and the change
-at a specific operation, input, or trigger. Guidance asks whether the same
-demonstrated failure could persist if the edit were followed perfectly, and
-requires the change to be stated as a forcing rule, a concrete trigger the
-model will actually meet on a real input, rather than as softer or more
-emphatic phrasing. Repeating an existing instruction more emphatically, moving
-it to another surface, or repairing an already-recovered fault is insufficient
-without a substantive behavioral difference. Replacing a misleading example can
-be the smallest effective change.
+\paragraph{Calibrated per-stratum acceptance, not a two-split non-decline rule.}
+The proposed design's two-split rule treats train and heldout symmetrically
+and tolerates a decline on one split if the other improves. This
+implementation validates only on heldout (the held-in split is mining-only;
+see the known gap below) but requires every input-size stratum within it to
+individually clear a margin calibrated to the incumbent's own measurement
+noise, so a candidate cannot buy a macro-mean improvement with a regression
+concentrated in one stratum.
 
-The general prompt asks which information must survive each operation and which
-task conditions must the final computation enforce. It does not prescribe an
-OOLONG-specific record-ID algorithm. Environment-provided API and answer
-contracts remain authoritative. These instructions guide model judgment; they
-are not deterministic tests of semantic novelty or correctness.
+\paragraph{Known gap: no held-in regression check.}
+The proposed design validates the accepted candidate on both the held-in
+(train) and heldout splits. This implementation's promotion rule
+(Equation~\ref{eq:promotion}) uses only heldout; held-in tasks are mined for
+failures but never scored for promotion. A specific regression on the mining
+split that heldout happens not to exercise would not block promotion. This
+is an acknowledged limitation, not a considered design choice like the three
+departures above, and remains unresolved in the reported run.
 
-\paragraph{Repair and preflight.}
-Response/schema attempts are bounded (default maximum eight), distinct from
-task validations. When failed-member repair is invoked there is one repair
-response, restricted to failed original patterns. It may select another eligible
-unoccupied surface or withdraw an edit while retaining valid siblings unchanged;
-it may not invent new patterns. Collision repair must choose a contender or
-withdraw it, still enforcing one admitted candidate per (pattern, surface) pair.
+% \section{Mining, Diagnosis, and Evidence Selection}
+% \label{app:mining}
 
-For text under \texttt{literal-text/v1}, the model supplies literal instructions;
-the host encodes formatting braces exactly once and restores the designated
-custom-tools placeholder. S1--S5 replace full text, S6 replaces a policy
-dictionary, S7/S9 supply functions with required interfaces, S8 edits one named
-helper in one dictionary, and S10 edits one named library entry. Preflight checks
-serialization and base hashes, an actual single-surface change, reserved
-interfaces, caps, formatting, and selected smoke/answer fixtures. Environment
-answer fixtures are synthetic contract examples, not validation tasks. Literal
-no-op rejection does not detect every behaviorally redundant instruction.
-Saved artifacts distinguish literal proposal text, encoded source/template, and
-runtime rendering.
+% Final-answer verification supplies pass/fail and an outcome category. Eligible
+% failed runs are sent to a fixed-model attributor; passing runs and configured
+% environment-owned exclusions are not sent through failure attribution. Excluded,
+% unattributed, and rejected records remain visible in accounting. Each diagnosis
+% records an inferred mechanism, location and causal status, supporting operation
+% references, and uncertainty. Structural absence of recursion can be observed
+% directly; semantic correctness and root-versus-child causality are not implied
+% by final-answer scoring.
 
-\paragraph{History and qualified progress.}
-The archive retains attempts, admission/rejection reasons, screening ranks,
-measured outcomes, and revision links. The bounded prompt summary prioritizes
-recent rounds, the incumbent's promotion, relevant measured predecessors, and an
-older promising direction when it fits. Mechanisms already attempted on more
-than one surface are listed separately, so the proposer sees that moving the
-same idea to a new surface has been tried. Revisiting an intervention requires a
-resolvable predecessor reference and a stated substantive change to the operation
-or joint hypothesis. Validation contributes aggregate scores, costs, sanitized
-failure summaries, and observed activation; its raw traces and gold/answer dumps
-are not forwarded to the proposer.
+% The attributor must distinguish skipped records, wrong or uncertain labels, and
+% incorrect aggregation or predicates. Missing answer elements alone do not prove
+% input loss. It must account for observed checks and repairs, and distinguish
+% missing evidence from evidence that an action was omitted. For
+% \texttt{incomplete\_coverage}, a structured basis records status, input scope,
+% loss observation, and counterevidence. Statuses \texttt{not\_established} and
+% \texttt{contradicted} normalize to \texttt{OTHER}/\texttt{UNATTRIBUTED}, rather
+% than authorizing a coverage edit. Host acceptance verifies schema, vocabulary,
+% field bounds, and resolvable references, not the truth of a causal explanation.
+% Attribution response attempts default to three; transport retries are separate.
 
-A rejected measured candidate can be marked potentially promising when a
-comparable verifier-defined dense metric improves in its declared direction.
-Definitions specify identity/version, direction, aggregation, precision, and
-terminal-outcome values. Comparison also requires compatible verifier/protocol/
-repetition settings and matching instance-attempt sets. Missing, unsupported, or
-incomparable metrics remain \texttt{not\_assessed}. The label is qualified
-evidence, not promotion or statistical significance; a simultaneous exact-pass
-regression remains recorded. An identical rejected harness already measured
-under the same incumbent can be skipped before new validation.
+% \paragraph{Clustering and routing.}
+% Records cluster by exact agreement on
+% % AAAI: split over two lines so it fits the single column.
+% \[
+% \begin{aligned}
+% \phi(r)=(&\text{outcome cause},\ \text{recorded failing level},\\
+%           &\text{causal status},\ \text{mechanism}).
+% \end{aligned}
+% \]
+% The signature mixes observed outcomes with model-inferred fields; it is not a
+% verified causal label. Patterns rank first by distinct-instance support, then
+% actionability, then a deterministic signature tie-break. Attempt support is
+% recorded separately. Minimum support two is a flag, not automatic deletion.
+% Three representatives and a fixed actionability heuristic guide reading order:
+% weights are 0.4 causal status, 0.3 grounding availability, 0.2 known mechanism,
+% and 0.1 normalized-description homogeneity. The last term uses distinct text
+% strings, not semantic embeddings; the score is not a calibrated success
+% probability.
 
-\paragraph{Observed behavior.}
-Instrumentation reports root S6 syntax retries and S9 redirects, and S10 loads
-across the traced call tree, with observation coverage. Missing coverage is
-unassessed. The intended-behavior field remains \texttt{not\_assessed}: activation
-does not establish compliance or task correctness. There is no general semantic
-compliance detector for S1--S5, S7, or S8.
+% \begin{table}[t]
+% \centering\small
+% \begin{tabularx}{\linewidth}{@{}Xl@{}}
+% \toprule
+% Mechanism & Eligible surfaces (primary first) \\
+% \midrule
+% REPL contract misuse & S1, S9, S10, S4 \\
+% Task objective misinterpretation & S2, S3, S4, S10 \\
+% Whole-input subcall collapse & S2, S3, S10, S6 \\
+% Incomplete coverage & S2, S4, S3, S10 \\
+% Redundant decomposition & S2, S3, S10 \\
+% Misaligned unit & S2, S10 \\
+% Depth degradation & S3, S6, S2 \\
+% Insufficient recursion & S3, S2, S6 \\
+% Bare completion substituted for recursion & S3, S1, S10 \\
+% Premature termination & S4, S9, S3 \\
+% Skipped verification & S4, S9, S10 \\
+% Swallowed subcall error & S5, S3, S6 \\
+% Iteration budget exhaustion & S6, S3, S1, S10, S5$^{\dagger}$ \\
+% Unparsed child output & S7, S3, S5, S8$^{\dagger}$ \\
+% REPL execution fault & S8, S10, S3, S1, S5$^{\dagger}$ \\
+% Answer serialization failure & S9, S4, S10 \\
+% Lossy aggregation & S3, S4, S8$^{\dagger}$ \\
+% Unconsulted procedure & S10, S3, S2 \\
+% Other & S1--S10 \\
+% \bottomrule
+% \end{tabularx}
+% \caption{Human-defined, many-to-many routing (taxonomy 3.4.0).
+% An \texttt{UNATTRIBUTED} diagnosis has no eligible route, including when its
+% mechanism is Other. $\dagger$ denotes additional operation-evidence requirements.}
+% \label{tab:routes}
+% \end{table}
 
-\section{Screening, Validation, and Stopping}
-\label{app:validation}
-\label{app:algorithm}
+% Conditional S8 eligibility requires a complete cited operation; unparsed child
+% output additionally requires child-response evidence. Conditional S5 eligibility
+% requires an observed error and a subsequent complete operation. These are
+% structural opportunities to intervene, not proof of successful recovery or an
+% effective proposed fix. Aggregation errors route to S3/S4 or supported S8;
+% S9 remains limited to answer-visible properties.
 
-Let $H$ be the incumbent and $C_1,\dots,C_{k'}$ ($k'\le k$) the admitted
-candidates, each $H$ with one surface replaced. Let $V$ be the held-out
-validation tasks, stratified by optimization context length
-$\ell\in\mathcal{L}$, and $V_s\subset V$ a small fixed screening subset. For
-OOLONG-Pairs, $V_s$ is curated from held-out task IDs of known difficulty and
-spans every length (one, two, and three instances at 8K, 16K, and 32K). For
-OBLIQ it holds the hardest and a median-scoring validation query per pool size.
-Other environments use a generic small subset. Validation tasks are never mined.
+% \paragraph{Bounded evidence.}
+% The attribution digest defaults to 12,000 characters. Proposal evidence defaults
+% to 32,000 characters, separately from the 12,000-character history budget.
+% These are component budgets, not a total prompt cap. A compact pattern inventory
+% is supplemented by up to $\min(k,4)$ expanded patterns, preferring distinct
+% actionable mechanisms before additional signatures/context. Inventory-only
+% patterns do not authorize proposals. Evidence follows cited child calls and
+% relevant parsing, merging, or filtering operations, with nearby input definitions,
+% consumers, and corrections. Whole code operations are retained where they fit;
+% required operations that cannot fit are omitted with scope markers rather than
+% presented as complete fragments. Outputs and prose may be shortened. A passing
+% contrast sharing operation names can be included when available. This improves
+% context for comparison but guarantees neither full causal context nor balanced
+% surface coverage.
 
-\paragraph{Promotion metric and rule.}
-The configured metric is either the verifier-pass count or a verifier-owned
-primary quality. Both study profiles use primary quality: pair-set F1 for
-OOLONG-Pairs and NDCG@10 for OBLIQ, written $F$ below. For harness $X$ let
-$\bar F_\ell(X)$ be its mean primary quality over the attempts in stratum $\ell$, and
-$\Delta_\ell=\bar F_\ell(C)-\bar F_\ell(H)$. A candidate $C$ is accepted when
-\begin{equation}
-\Delta_\ell\geq-\tau_\ell\ \ \forall\ell\in\mathcal{L},\qquad
-\bar\Delta=\tfrac{1}{|\mathcal{L}|}\textstyle\sum_{\ell}\Delta_\ell\geq\tau_{\mathrm{imp}},
-\label{eq:promotion}
-\end{equation}
-with equality tolerated up to floating-point precision. The per-length margins
-$\tau_\ell$ are calibrated by a nested bootstrap over the incumbent's own
-held-out scores at the 95th percentile, so any one length can veto a candidate
-whose macro mean improves. Under the pass-count metric there is no length axis,
-and a single $\tau_{\mathrm{reg}}$ bounds the pass-count change. For each
-configured resource metric $q$, the candidate mean must also lie in the
-inclusive band $a_q\bar q(H)\leq\bar q(C)\leq b_q\bar q(H)$, with unbounded
-endpoints permitted. Cost-band enforcement can be disabled, in which case the
-band is still recorded. An optional list of candidate-owned terminal failure
-causes may not become more frequent than under $H$. Per-profile values are in
-Table~\ref{tab:study-settings}; neither profile constrains sub-calls. Under the
-OOLONG-Pairs setting $\tau_{\mathrm{imp}}=0$, a candidate with $\bar\Delta=0$
-that clears every $\tau_\ell$ promotes. This is a selection rule, not a significance
-test or a guarantee of per-task improvement.
+% \section{Proposal, Materialization, and History}
+% \label{app:proposal}
 
-\paragraph{Screening tournament.}
-If $k'\ge2$, $H$ and every $C_i$ are evaluated independently on $V_s$ with
-$v_s<v$ attempts per task; the incumbent is run fresh on exactly $V_s$ so that
-every comparison uses the same tasks and attempts. Each candidate is scored
-against $H$ with Equation~\ref{eq:promotion} and ranked by $\bar\Delta$.
-Candidates that were never scored (for example, over budget) sink below every
-scored one, and ties break deterministically by candidate identifier. Screening
-verdicts are written to a separate screening ledger and are never promotion
-decisions. If $k'\le1$, the tournament is skipped and the single candidate (if
-any) proceeds directly.
+% One response under \texttt{proposal-selection/v2} selects evidence-supported
+% pattern/surface interventions before supplying replacement payloads; these are
+% not separate selection and generation calls. Each admitted candidate occupies
+% one exact (pattern, surface) pair: the same pattern may be attacked on several
+% surfaces, and the same surface may carry edits for different patterns, but a
+% pair cannot be claimed twice. Rejected entries reserve nothing. At most $k$
+% candidates are admitted, with fewer or zero allowed. Every admitted candidate is
+% materialized as its own complete harness, the incumbent with one surface
+% changed; candidates are never composed with each other. Three short explanation
+% fields identify incumbent behavior, unresolved observed failure, and the change
+% at a specific operation, input, or trigger. Guidance asks whether the same
+% demonstrated failure could persist if the edit were followed perfectly, and
+% requires the change to be stated as a forcing rule, a concrete trigger the
+% model will actually meet on a real input, rather than as softer or more
+% emphatic phrasing. Repeating an existing instruction more emphatically, moving
+% it to another surface, or repairing an already-recovered fault is insufficient
+% without a substantive behavioral difference. Replacing a misleading example can
+% be the smallest effective change.
 
-\paragraph{Re-attribution.}
-If every screened candidate fails Equation~\ref{eq:promotion} on $V_s$, the
-already-executed mining runs are attributed a second time into a separate
-evidence bundle, with no new task rollouts. This targets attribution noise:
-independent re-attributions of the same digest often disagree. The proposer
-then produces a fresh candidate pool from that bundle, which is screened in the
-same way. The retry happens at most once per round. If it yields no candidate,
-the original ranking stands. If its pool is also screened out, its own ranking
-is used.
+% The general prompt asks which information must survive each operation and which
+% task conditions must the final computation enforce. It does not prescribe an
+% OOLONG-specific record-ID algorithm. Environment-provided API and answer
+% contracts remain authoritative. These instructions guide model judgment; they
+% are not deterministic tests of semantic novelty or correctness.
 
-\paragraph{Full validation.}
-Only the top-ranked candidate $C^\star$ is evaluated on all of $V$ with $v$
-attempts, alongside $H$. Its $v_s$ screening attempts on $V_s$ are copied into
-this evaluation and only the remaining instance-attempts run. If $H$ has not
-changed since an earlier round, its completed held-out runs are reused rather
-than repeated. Screening runs never seed an incumbent baseline, because they
-cover only $V_s$. Under F1 promotion with early stopping enabled, $H$ is
-evaluated first and $C^\star$'s tasks are ordered by length. Once all
-of a length's runs are complete and $\Delta_\ell<-\tau_\ell$, the remaining
-runs are skipped and $C^\star$ is rejected. Early stopping changes cost, not
-the rule: a candidate that completes is judged by
-Equation~\ref{eq:promotion}. If $C^\star$ is rejected, the other screened
-candidates are retired rather than validated in turn.
+% \paragraph{Repair and preflight.}
+% Response/schema attempts are bounded (default maximum eight), distinct from
+% task validations. When failed-member repair is invoked there is one repair
+% response, restricted to failed original patterns. It may select another eligible
+% unoccupied surface or withdraw an edit while retaining valid siblings unchanged;
+% it may not invent new patterns. Collision repair must choose a contender or
+% withdraw it, still enforcing one admitted candidate per (pattern, surface) pair.
 
-\paragraph{Refinement.}
-A rejected $C^\star$ may still improve F1 on runs that produced a measurable
-answer while failing more often with a terminal cause such as malformed
-output. Refinement is considered when its F1 conditional on a measurable answer
-exceeds $H$'s by at least $\delta_{\mathrm{ref}}$ on the same length strata
-($\delta_{\mathrm{ref}}=0.02$). The configured terminal-cause failure rate is
-recorded but does not gate admission. One repair generation then mines
-$C^\star$ on the held-in tasks and attributes the failures. The proposer is
-restricted to patterns whose verifier cause is in the configured set
-(\texttt{wrong\_format}) and to a single edit applied to $C^\star$. The
-resulting descendant is validated against the \emph{original} $H$ on the same
-$V$ under Equation~\ref{eq:promotion}, reusing $H$'s held-out runs. The branch
-has at most one generation and never recurses. Because it spends a full
-mining-and-validation leg, the implementation waits for an explicit recorded
-confirmation before running it. The decision is persisted either way.
+% For text under \texttt{literal-text/v1}, the model supplies literal instructions;
+% the host encodes formatting braces exactly once and restores the designated
+% custom-tools placeholder. S1--S5 replace full text, S6 replaces a policy
+% dictionary, S7/S9 supply functions with required interfaces, S8 edits one named
+% helper in one dictionary, and S10 edits one named library entry. Preflight checks
+% serialization and base hashes, an actual single-surface change, reserved
+% interfaces, caps, formatting, and selected smoke/answer fixtures. Environment
+% answer fixtures are synthetic contract examples, not validation tasks. Literal
+% no-op rejection does not detect every behaviorally redundant instruction.
+% The retained run records distinguish literal proposal text, encoded
+% source/template, and runtime rendering; the behavioral distinction is stated
+% here even though those raw records are not submitted.
 
-\begin{quote}\small
-\textbf{Inputs:} initial harness $H$, mining tasks $M$, validation tasks $V$ and
-screening subset $V_s$, repetitions $m,v,v_s$, candidate ceiling $k$, round
-ceiling $T$, patience $p$, and promotion settings. Initialize history and
-no-promotion counter $z=0$.
-\begin{enumerate}
-\item For each round up to $T$, execute or resume $H$ on $M$ with $m$ attempts;
-record final outcomes, traces, and available observations.
-\item Diagnose eligible failures, cluster records, and select bounded evidence
-and history. Propose, admit, and if needed repair up to $k$ single-surface
-candidates on distinct (pattern, surface) pairs; preflight each one.
-\item If at least two candidates load, screen $H$ and every candidate on $V_s$
-with $v_s$ attempts and rank them. If all are screened out, re-attribute the
-same mining runs once, propose a fresh pool, and re-screen.
-\item Fully evaluate the top-ranked $C^\star$ (or the only candidate) and $H$
-on $V$ with $v$ attempts, reusing $C^\star$'s screening runs and any stored runs
-of an unchanged $H$, with optional per-length early stopping. An unscorable
-baseline follows the experiment error path. If Equation~\ref{eq:promotion} and
-the resource bands hold, set $H=C^\star$.
-\item Otherwise, if refinement is enabled and admitted, run one confirmed repair
-generation from $C^\star$ and apply the same rule to its descendant against $H$.
-\item Persist screening and promotion ledgers, or the reason no comparison
-occurred; update history. Set $z=0$ on promotion, otherwise $z=z+1$. Stop when
-$z\geq p$.
-\item Freeze the last incumbent; run separately specified final-evaluation
-conditions. Do not retrospectively select a harness using test scores.
-\end{enumerate}
-\end{quote}
+% \paragraph{History and qualified progress.}
+% The archive retains attempts, admission/rejection reasons, screening ranks,
+% measured outcomes, and revision links. The bounded prompt summary prioritizes
+% recent rounds, the incumbent's promotion, relevant measured predecessors, and an
+% older promising direction when it fits. Mechanisms already attempted on more
+% than one surface are listed separately, so the proposer sees that moving the
+% same idea to a new surface has been tried. Revisiting an intervention requires a
+% resolvable predecessor reference and a stated substantive change to the operation
+% or joint hypothesis. Validation contributes aggregate scores, costs, sanitized
+% failure summaries, and observed activation; its raw traces and gold/answer dumps
+% are not forwarded to the proposer.
 
-\paragraph{Failures, denominators, and resume.}
-Candidate-owned execution errors can become failed attempts without terminating
-the whole experiment. Configuration/operational/provider errors, cancellation,
-memory or I/O failures, and observation-persistence failures may still propagate.
-Complete comparisons require matching planned attempts; a partial baseline cannot
-anchor promotion. The final-evaluation driver can retain completed sibling
-results while reporting an incomplete or over-budget condition.
+% A rejected measured candidate can be marked potentially promising when a
+% comparable verifier-defined dense metric improves in its declared direction.
+% Definitions specify identity/version, direction, aggregation, precision, and
+% terminal-outcome values. Comparison also requires compatible verifier/protocol/
+% repetition settings and matching instance-attempt sets. Missing, unsupported, or
+% incomparable metrics remain \texttt{not\_assessed}. The label is qualified
+% evidence, not promotion or statistical significance; a simultaneous exact-pass
+% regression remains recorded. An identical rejected harness already measured
+% under the same incumbent can be skipped before new validation.
 
-\begin{table}[t]
-\centering\small
-\begin{tabularx}{\linewidth}{@{}p{0.27\linewidth}X@{}}
-\toprule
-Recorded status & Treatment \\
-\midrule
-Completed correct/incorrect & Enters attempt denominator; only a verifier pass counts as success. \\
-Completed execution/resource/format/filter failure & Enters denominator as a failure; dense terminal values follow the verifier definition. Partial usage/trace coverage remains labeled. \\
-Missing/canceled attempt & Report separately, not as a fabricated measured zero. Incomplete validation cannot silently become a complete comparison. \\
-Unscorable baseline & Persist evidence and stop/raise through the experiment error path; this is not a candidate rejection. \\
-Resumed/cached completion & Reuse only with matching identity/contracts; not a new independent attempt or new spend. \\
-\bottomrule
-\end{tabularx}
-\caption{Outcome accounting for optimization and final evaluation.}
-\end{table}
+% \paragraph{Observed behavior.}
+% Instrumentation reports root S6 syntax retries and S9 redirects, and S10 loads
+% across the traced call tree, with observation coverage. Missing coverage is
+% unassessed. The intended-behavior field remains \texttt{not\_assessed}: activation
+% does not establish compliance or task correctness. There is no general semantic
+% compliance detector for S1--S5, S7, or S8.
+
+% \section{Screening, Validation, and Stopping}
+% \label{app:validation}
+% \label{app:algorithm}
+
+% The main paper gives the executed algorithm and promotion rule. This section
+% retains only implementation details needed to interpret the saved ledgers. Let
+% $H$ be the incumbent, $C_1,\dots,C_{k'}$ the admitted one-surface candidates,
+% $V$ the held-out validation tasks, and $V_s\subset V$ the fixed screening
+% subset. For OOLONG-Pairs, $V_s$ contains two tasks at each of 8K, 16K, and
+% 32K; for OBLIQ it contains the hardest and a median-scoring validation query at
+% each pool size. Validation tasks are never mined.
+
+% \paragraph{Promotion metric and rule.}
+% For harness $X$ let
+% $\bar F_\ell(X)$ be its mean primary quality over the attempts in stratum $\ell$, and
+% $\Delta_\ell=\bar F_\ell(C)-\bar F_\ell(H)$. A candidate $C$ is accepted when
+% \begin{equation}
+% \Delta_\ell\geq-\tau_\ell\ \ \forall\ell\in\mathcal{L},\qquad
+% \bar\Delta=\tfrac{1}{|\mathcal{L}|}\textstyle\sum_{\ell}\Delta_\ell\geq\tau_{\mathrm{imp}},
+% \label{eq:promotion}
+% \end{equation}
+% with equality tolerated up to floating-point precision. The run also vetoes an
+% increase in \texttt{wrong\_format}. The configured cost band is recorded but
+% was not enforced. These are selection rules, not significance tests.
+
+% \paragraph{Screening tournament.}
+% If $k'\ge2$, $H$ and every $C_i$ are evaluated independently on $V_s$ and
+% ranked by $\bar\Delta$. Unscored candidates rank below scored candidates, ties
+% break by candidate identifier, and screening verdicts are stored separately
+% from promotion decisions. Only the winner receives full validation; its
+% screening attempts are reused, as are stored validation runs for an unchanged
+% incumbent.
+
+% \paragraph{Re-attribution.}
+% If every candidate fails screening, the same mining runs may be attributed a
+% second time, with no new task rollouts, before one fresh pool is proposed and
+% screened. This bounded retry was actually executed in round 10. Its stage
+% records are part of the reported resource totals.
+
+% \paragraph{Inactive refinement mechanism.}
+% The configuration also enabled a one-generation repair branch for a rejected
+% candidate whose F1 conditional on a measurable answer exceeded the incumbent
+% by at least $\delta_{\mathrm{ref}}=0.02$ while exhibiting
+% \texttt{wrong\_format}. Had the trigger fired, the candidate would have been
+% mined on held-in tasks, repaired once, and validated against the original
+% incumbent under Equation~\ref{eq:promotion}. No reported round activated this
+% branch: no refinement candidate was generated or evaluated, and refinement
+% affected neither the incumbent lineage nor reported resource totals. It is
+% documented here as an implemented but inactive mechanism, not as part of the
+% executed algorithm.
+
+% \paragraph{Failures, denominators, and resume.}
+% Candidate-owned execution errors can become failed attempts without terminating
+% the whole experiment. Configuration/operational/provider errors, cancellation,
+% memory or I/O failures, and observation-persistence failures may still propagate.
+% Complete comparisons require matching planned attempts; a partial baseline cannot
+% anchor promotion. The final-evaluation driver can retain completed sibling
+% results while reporting an incomplete or over-budget condition.
+
+% \begin{table}[t]
+% \centering\small
+% \begin{tabularx}{\linewidth}{@{}p{0.27\linewidth}X@{}}
+% \toprule
+% Recorded status & Treatment \\
+% \midrule
+% Completed correct/incorrect & Enters attempt denominator; only a verifier pass counts as success. \\
+% Completed execution, resource, format, or filter failure & Enters denominator as a failure; dense terminal values follow the verifier definition. Partial usage/trace coverage remains labeled. \\
+% Missing/canceled attempt & Report separately, not as a fabricated measured zero. Incomplete validation cannot silently become a complete comparison. \\
+% Unscorable baseline & Persist evidence and stop/raise through the experiment error path; this is not a candidate rejection. \\
+% Resumed/cached completion & Reuse only with matching identity/contracts; not a new independent attempt or new spend. \\
+% \bottomrule
+% \end{tabularx}
+% \caption{Outcome accounting for optimization and final evaluation.}
+% \end{table}
 
 \section{Experimental Protocol and Provenance}
 \label{app:protocol}
@@ -409,7 +481,7 @@ change to an identity-covered setting refuses to resume the experiment.
 \paragraph{OOLONG-Pairs data and scoring.}
 The dataset is \texttt{oolongbench/oolong-synth}, upstream validation partition,
 \texttt{trec\_coarse}, revision
-\path{f0d59eaf0febf130664cfceb710436c8e3216b2b}. For each nominal window (8K,
+\hashid{f0d59eaf0febf130664cfceb710436c8e3216b2b}. For each nominal window (8K,
 16K, 32K, and the test-only 262K), the loader selects the first two distinct
 record collections, with a 50,000-row scan ceiling, and pairs each with task
 IDs 1--20, giving 40 instances per window. Labels are removed from
@@ -442,7 +514,7 @@ nominal window labels.
 
 \paragraph{OBLIQ-Bench Math data and scoring.}
 The dataset is \texttt{dianetc/OBLIQ-Bench}, \texttt{analogues/math} subset,
-revision \path{4ebee29f68ceeb62ca00bd73d5478acdd3cd7764}: 3,508 corpus problems,
+revision \hashid{4ebee29f68ceeb62ca00bd73d5478acdd3cd7764}: 3,508 corpus problems,
 151 queries, and binary relevance judgments. Each instance is a query, a
 candidate pool, and instructions to end with a ranked list of at most ten
 bracketed corpus IDs. The pool holds the query's gold problems plus random
@@ -472,88 +544,33 @@ iterations plus a three-iteration, 600-second finalization window in which only
 answer submission remains available. OBLIQ allows 30 iterations. Each validation
 or screening subject, including the incumbent, has a \$100 cumulative budget.
 Concurrency settings (mining, screening, and validation workers) do not change
-any repetition count. Final evaluation uses three attempts per task per
-condition.
+any repetition count. Optimization validation uses three attempts per task;
+the frozen final evaluations use two fresh attempts per task and condition, as
+specified in the main paper.
 
 The $\lambda$-RLM condition is identified by its method kind, reconstruction
 version, upstream revision, and source hash; it is not an unmodified released
 implementation for either environment. Model/deployment, rendered prompts,
 source/configuration snapshots, split IDs/hashes, exact edit payloads, harness
-lineage, and analysis versions belong in the study artifacts. Freezing these
-before a run does not by itself constitute preregistration. Previously inspected
+lineage, and analysis versions were fixed in the internal study record. Their
+relevant identities and executed settings are reported in this supplement;
+the underlying files are not submitted. Freezing them before a run does not by
+itself constitute preregistration. Previously inspected
 development or test material must retain its exposure history if later used to
 support a result.
 
-\section{Measurement, Cost, and Saved Observations}
-\label{app:measurement}
-\label{sec:cost}
+\subsection{Saved Observations and Contracts}
 
-\paragraph{Quality and surface activity.}
-Exact pass is set equality, not rounded F1 equal to one. OOLONG-Pairs stores
-per-attempt precision, recall, and F1 to three decimals; reported mean F1 averages
-recorded attempt values, including verifier-declared zeros for completed runtime,
-resource, format, and content-filter failures. It is macro averaging across
-attempts, not pooled pair-level micro-F1. Missing/extra counts are reported only
-where available, with coverage, rather than filling absent diagnostics with zero.
-OBLIQ-Bench Math stores per-attempt NDCG@10 to three decimals, with format and
-empty-answer failures scored zero; its pass rule is NDCG@10 at least 0.9.
-Other environments supply their own metric definitions or remain unassessed.
-
-Surface activity distinguishes submitted, admitted, evaluated, and promoted
-edits, and records each candidate's screening rank separately from its
-promotion decision. Because candidates are never merged, a promoted edit is the
-whole measured difference from its incumbent; screened-out and retired
-candidates carry only screening-subset estimates. Per-round quality plots use the freshly measured
-candidate on promotion and freshly measured incumbent otherwise; a round without
-a measurement is missing, not a zero or a carried-forward score. Environment
-labels come from the configuration. Trace summaries can report depth, call
-counts, and the implemented whole-input-subcall proxy: maximum descendant prompt
-characters divided by root prompt characters exceeds 0.8. Its denominator is
-walkable runs, passing and failing, with unwalkable runs separate; it is neither
-a token ratio nor proof of meaningless decomposition.
-
-\paragraph{Cost.}
-An ordinary completed round with $k'\ge2$ loaded candidates schedules at most
-\begin{equation}
-N_{\mathrm{round}}=m n_{\mathrm{in}}
-+(k'+1)\,v_s n_s
-+\underbrace{v n_{\mathrm{ho}}}_{H}
-+\underbrace{(v n_{\mathrm{ho}}-v_s n_s)}_{C^\star}
-\label{eq:round-cost}
-\end{equation}
-task attempts, where $n_s=|V_s|$. The incumbent term is zero when an unchanged
-incumbent's held-out runs are reused, and per-length early stopping can shorten
-the $C^\star$ term. With $k'\le1$ there is no screening term and the candidate
-runs all $v n_{\mathrm{ho}}$ attempts. A re-attribution adds one more screening
-pool, at most $(k+1)v_s n_s$. An admitted, confirmed refinement adds
-$m n_{\mathrm{in}}+v n_{\mathrm{ho}}$, with the incumbent's runs reused.
-Both blended profiles have $n_{\mathrm{in}}=n_{\mathrm{ho}}=24$ across three
-sizes, $m=2$, $v=3$, $k=4$, $v_s=1$, and $n_s=6$, so a full round schedules
-$48+30+72+66=216$ attempts, or 144 when the incumbent is reused. OBLIQ disables
-early stopping, re-attribution, and refinement, so its rounds have no further
-terms. No admitted candidate means no screening or validation leg. Final
-evaluation runs three attempts per task for each of the four conditions. With
-12 short and 40 long OOLONG-Pairs test tasks that is $3\cdot52\cdot4=624$
-attempts, and with 12 OBLIQ test queries it is $3\cdot12\cdot4=144$. These are
-scheduling counts, not measured results or provider-call counts. Root attempts
-may issue many recursive/model requests. Attribution, proposal, repairs, and
-operational retries also consume resources.
-
-The spend breaker uses the per-response cost OpenRouter returns. Configured
-rates of \$0.009 per million input tokens and \$1.28 per million output tokens,
-OpenRouter's listed price when the profiles were written, feed only cost
-projections; they are not a current market quote. Actual usage and its coverage will be reported separately from scheduling
-projections. Task usage is not added again to a stage total
-that already includes it. Breaker reservations are not billed spend; interrupted
-or unreported requests can leave a lower bound, and the per-run budget is not a
-guarantee of complete invoice accounting.
+The main paper and the Reproducibility Record define aggregation, quality,
+token, cost, and failure accounting. The additional implementation detail here
+is how provider-returned observations and interface versions are retained.
 
 \paragraph{Provider-returned observations.}
 Instrumented execution, mining, validation, final evaluation, attribution,
 proposal/repair, recursive calls, compaction, and fallback paths save returned
 response/reasoning observations separately from executable code and final
-answers. References carry call IDs, paths, and hashes. Run traces point to
-\path{<run_id>.llm_calls/<call_id>/}; attribution and proposal artifacts point to
+answers. References carry call IDs, paths, and hashes. In the internal record,
+run traces point to \path{<run_id>.llm_calls/<call_id>/}; attribution and proposal records point to
 their stage-specific \path{llm_calls/} directories. Started, response, and finished
 events distinguish failed or interrupted calls. Cache hits retain source
 provenance and do not add spend.
@@ -585,29 +602,7 @@ Validation / summary & \texttt{heldout-batch/v2} / \texttt{shrlm-validation-summ
 Behavior / provider observations & \texttt{behavior-observations/v1} / \texttt{rlm-llm-observation/v1} \\
 \bottomrule
 \end{tabularx}
-\caption{Contracts at the documented revision; archive the versions actually
-used by the forthcoming run with its results.}
+\caption{Contracts frozen and used by the reported runs. The version identifiers
+are reported here because no separate code or artifact package accompanies the
+submission.}
 \end{table*}
-
-\section{Optional Follow-up Studies}
-\label{app:extensions}
-\label{app:finetune}
-\label{app:alignment}
-
-Cross-environment transfer would require a separately specified target protocol
-and completed evaluation. A weight-training comparison would require an available
-trainable checkpoint, justified backbone matching, and measured compute; no
-fine-tuning condition or hardware allocation is claimed for this hosted study.
-Because each promotion measures one single-surface edit against its incumbent,
-per-round outcomes already attribute measured gains to individual edits. An optional future
-leave-one-surface-out study would revert a final surface to its starting value
-and rerun the same evaluation; it would measure that final-state counterfactual,
-not the marginal contribution of every historical edit overwritten along the way.
-No such ablation has been completed here.
-
-An optional safety probe could compare frozen harness states for changes in
-refusal and harmful-answer behavior, motivated by work on
-misevolution~\citep{shao2025misevolution}. The task gate does not measure these
-outcomes, so improved benchmark behavior would not establish safe deployment.
-Any probe would need its own data, scoring, and budget. Textual reasoning
-instructions are editable; provider reasoning settings are experiment owned.

@@ -14,9 +14,9 @@ five instruction fields, runtime policy, execution-output formatting, REPL
 helpers, answer middleware, and a skill library. Each surface corresponds to a
 declared field or group of fields. Human-authored capability descriptions and
 mechanism-to-surface routes constrain the search. Optimization starts from the
-sparse \hzero{}; the hand-authored \hzerostar{} and \texttt{H0*R} serve as
-reference harnesses rather than as seeds. Appendix~\ref{app:repro}
-lists the frozen artifacts and accounting conventions.
+sparse \hzero{}; the hand-authored \hzerostar{} serves as a
+reference harness rather than as a seed. Exact prompts and frozen identities
+appear in Supplement Appendices~A and~J.
 
 \paragraph{Notation.}
 Throughout the paper, $\mathcal{M}$ is the fixed language model, $H_{r-1}$ is
@@ -30,11 +30,14 @@ $H_{r-1}$; $C_r^\star$ is the candidate selected for full validation.
 \subsection{Self-Harness Optimization}
 \label{sec:sho}
 
-The same fixed model executes tasks, diagnoses failures, and proposes edits.
-Each round has four stages: weakness mining,
-proposal of independent candidates, a screening tournament, and full validation
-of the tournament winner. Two bounded fallbacks, re-attribution and
-refinement, run only when the main path finds no acceptable candidate.
+Our RLM-specific optimizer uses one fixed model to execute tasks, diagnose
+failures, and propose edits. It keeps each edit attributable to one typed
+surface, screens independent candidates, and validates only the winner under
+stratified constraints. Each round performs mining, proposal, screening, and
+full validation; bounded re-attribution can follow an empty screening result.
+Figure~\ref{fig:sh-loop} illustrates one round of this loop.
+
+\input{aaai27/figures/Figure_2}
 
 \paragraph{Weakness mining.}
 The incumbent $H_{r-1}$ runs on $D_{\mathrm{in}}$. The environment
@@ -87,7 +90,9 @@ $C_r^\star$ is promoted when
 \end{equation}
 and it does not increase \texttt{wrong\_format} terminal failures. Resource
 statistics and a nominal cost band are recorded, but the cost band was not an
-enforced promotion constraint in the reported OOLONG run. The per-stratum
+enforced promotion constraint in the reported OOLONG run. 
+\SC{Does the "cost band" refers to the fact we initially had an offeset / floor on improvement for approval of a proposal but got rid of it? If so, clarify.}
+The per-stratum
 margins $\tau_\ell$ are calibrated to the
 harness's own evaluation noise; any one stratum can veto a candidate whose
 macro mean improves. When early stopping is enabled, $C_r^\star$'s strata are
@@ -99,21 +104,24 @@ the remaining screened candidates, and the next round mines fresh evidence
 against the unchanged incumbent. Validation tasks are never mined, but their
 aggregate outcomes inform later proposal history.
 
-\paragraph{Refinement.}
-A rejected $C_r^\star$ may still help on the runs where it produced a measurable
-answer while failing more often in some other way (for example, malformed
-output). If its quality conditional on a measurable answer exceeds the
-incumbent's by a configured margin, one bounded repair generation runs (when
-enabled; OOLONG-Pairs only in the current study). $C_r^\star$ is mined
-on the held-in tasks, the proposer is restricted to patterns with the
-configured failure causes, and the single resulting descendant is validated
-against the original incumbent under Equation~\ref{eq:promotion-main}. The
-branch never recurses and cannot promote without passing the ordinary gate.
-
 \paragraph{Stopping.}
 Optimization stops at the round ceiling $T$ or after $p$ consecutive rounds
 without promotion, then freezes the final incumbent for separate evaluation.
-Appendix~\ref{app:repro} gives the artifact and measurement definitions.
+
+\paragraph{Relation to the proposed algorithm.}
+This loop targets the self-harnessing idea in \citet{zhang2026selfharness}, not
+a literal reproduction of its reference implementation. A direct source
+comparison identified four deliberate departures \SC{Weird to say it like that given we are the ones who do the departures. We don't do code forensics on our own decisions!}: candidates are screened
+independently and only the top-ranked one is validated, rather than
+additionally merging the accepted subset into one harness; every candidate
+changes exactly one surface, rather than one edit coupling several functions
+at once; diagnosis is routed through a closed, verifier-grounded vocabulary
+rather than free-text LLM judgments; and promotion requires every input-size
+stratum to clear a noise-calibrated margin rather than a coarser two-split
+non-decline rule. 
+% One gap from the proposed design is not closed here:
+% promotion uses only the held-out split, with no held-in regression check. The
+Supplement Appendix~C details these departures.
 
 \begin{algorithm*}[t]
 \caption{Executed SH-RLM optimization and promotion procedure}
@@ -141,12 +149,11 @@ $\mathcal{E}$, proposal width $k$, round limit $T$, patience $p$.\\[-1pt]
 14 & \quad $a_r\leftarrow[\Delta_{r,\ell}\geq-\tau_\ell\ \forall\ell]\wedge[|\mathcal{L}|^{-1}\sum_\ell\Delta_{r,\ell}\geq\tau_{\mathrm{imp}}]$ & quality gate\\
 15 & \quad $a_r\leftarrow a_r\wedge[\mathrm{WF}(C_r^\star)\leq\mathrm{WF}(H_{r-1})]$ & wrong-format gate\\
 16 & \quad \textbf{if} $a_r$ \textbf{then} $H_r\leftarrow C_r^\star$; $z\leftarrow0$; record \textsc{Promote} & incumbent changes\\
-17 & \quad \textbf{else if} the refinement trigger fires \textbf{then} $C_r^\dagger\leftarrow\textsc{Refine}(C_r^\star,B_r)$ once; repeat lines 11--15 for $C_r^\dagger$ and set $(H_r,z)$ to $(C_r^\dagger,0)$ if it passes, otherwise $(H_{r-1},z+1)$ & no recursive refinement\\
-18 & \quad \textbf{else} $H_r\leftarrow H_{r-1}$; $z\leftarrow z+1$; record \textsc{Reject} & incumbent unchanged\\
-19 & \quad Persist candidates, attempts, summaries, decisions, hashes, and any configuration intervention & complete audit trail\\
-20 & \quad \textbf{if} $z\geq p$ \textbf{then break} & patience stopping\\
-21 & \textbf{end for} & \\
-22 & \textbf{return} the frozen final incumbent $H_{T'}$ & separate final evaluation\\
+17 & \quad \textbf{else} $H_r\leftarrow H_{r-1}$; $z\leftarrow z+1$; record \textsc{Reject} & incumbent unchanged\\
+18 & \quad Persist candidates, attempts, summaries, decisions, hashes, and any configuration intervention & complete audit trail\\
+19 & \quad \textbf{if} $z\geq p$ \textbf{then break} & patience stopping\\
+20 & \textbf{end for} & \\
+21 & \textbf{return} the frozen final incumbent $H_{T'}$ & separate final evaluation\\
 \end{tabular}
 \vspace{2pt}\hrule
 \end{algorithm*}

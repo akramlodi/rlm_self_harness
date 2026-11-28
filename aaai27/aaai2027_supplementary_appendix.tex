@@ -1,0 +1,262 @@
+%% =====================================================================
+%% Supplementary Material for:
+%% Self-Harness Optimization for Recursive Language Models under
+%% Multi-Metric Evaluation — AAAI-27 MultiRobust workshop.
+%% =====================================================================
+%% Separate document, not \input into aaai2027_paper.tex: the MultiRobust
+%% submission form has a dedicated, optional "Supplementary Material" upload
+%% that explicitly includes appendices, so this content is uploaded there
+%% instead of riding along inside the main 8-page PDF. The preamble below
+%% mirrors aaai2027_paper.tex's exactly (same macros/styles the appendix
+%% figures depend on) so this compiles standalone.
+%% =====================================================================
+
+\documentclass[letterpaper]{article} % DO NOT CHANGE THIS
+\usepackage[submission]{aaai2027}  % DO NOT CHANGE THIS
+\usepackage[hyphens]{url}  % DO NOT CHANGE THIS
+\usepackage{graphicx} % DO NOT CHANGE THIS
+\urlstyle{rm} % DO NOT CHANGE THIS
+\def\UrlFont{\rm}  % DO NOT CHANGE THIS
+\usepackage{natbib}  % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\usepackage{caption} % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\frenchspacing  % DO NOT CHANGE THIS
+\setlength{\pdfpagewidth}{8.5in} % DO NOT CHANGE THIS
+\setlength{\pdfpageheight}{11in} % DO NOT CHANGE THIS
+
+\usepackage{newfloat}
+\usepackage{listings}
+\DeclareCaptionStyle{ruled}{labelfont=normalfont,labelsep=colon,strut=off} % DO NOT CHANGE THIS
+\DeclareFloatingEnvironment[fileext=loa,name=Algorithm,placement=tb]{algorithm}
+\lstset{%
+	basicstyle={\footnotesize\ttfamily},
+	numbers=left,numberstyle=\footnotesize,xleftmargin=2em,
+	aboveskip=0pt,belowskip=0pt,
+	showstringspaces=false,tabsize=2,breaklines=true}
+
+\pdfinfo{
+/TemplateVersion (2027.1)
+}
+
+% Unlike the main paper, this standalone document numbers its sections: under
+% \appendix below, top-level sections become "Appendix A", "Appendix B", etc.
+% Every section cross-reference in the body text still names the target
+% section in prose rather than relying on \ref to a section label (consistent
+% with the main paper and unaffected by this), so the letters are a navigation
+% aid on top of that, not a dependency.
+\setcounter{secnumdepth}{2}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,backgrounds,arrows.meta,calc,shadows,shapes.geometric,shapes.misc}
+\usepackage{cleveref} % works without hyperref
+\usepackage{xspace}
+\usepackage{placeins}
+\usepackage{seqsplit}
+
+\newcommand{\SC}[1]{}
+\newcommand{\JB}[1]{}
+
+% Convenience macros (identical to aaai2027_paper.tex)
+\newcommand{\rlm}{\textsc{RLM}\xspace}
+\newcommand{\rlms}{\textsc{RLM}s\xspace}
+\newcommand{\sh}{\textsc{Self-Harness}\xspace}
+\newcommand{\shrlm}{\textsc{SH-RLM}\xspace}
+\newcommand{\sid}[1]{\textbf{\texttt{#1}}}
+\newcommand{\hzero}{\ensuremath{\mathrm{H}_{0}}\xspace}
+\newcommand{\hzerostar}{\ensuremath{\mathrm{H}_{0}^{*}}\xspace}
+\newcommand{\hashid}[1]{\texttt{\seqsplit{#1}}}
+
+% ---- styling for the RLM edit-space figure (fig:surfaces) ----
+\definecolor{editgreen}{HTML}{2E7D5B}
+\definecolor{editfill}{HTML}{E7F5EE}
+\definecolor{branchgreen}{HTML}{8BC9A3}
+\definecolor{fixgrey}{HTML}{8A8F98}
+\definecolor{fixfill}{HTML}{F1F2F4}
+\definecolor{envtint}{HTML}{EAF1FB}
+\definecolor{subtint}{HTML}{FCF1E7}
+\definecolor{inkcol}{HTML}{2B2F36}
+\newcommand{\cardhd}{\bfseries}
+
+\definecolor{r1fill}{HTML}{C7E6FE}
+\definecolor{r2fill}{HTML}{AEF0DE}
+\definecolor{r4fill}{HTML}{C9F0B8}
+\definecolor{r5fill}{HTML}{FFDCA8}
+\definecolor{r7fill}{HTML}{E3CCFB}
+\definecolor{r10fill}{HTML}{FFF0A0}
+\newcommand{\cardsb}{\normalfont\scriptsize\color{black!62}}
+\tikzset{
+  penbadge/.pic={
+    \fill[editgreen] (0,0) circle (0.095);
+    \draw[white, line width=0.55pt, line cap=round] (-0.045,-0.045) -- (0.03,0.03);
+    \fill[white] (-0.052,-0.052) circle (0.017);
+  },
+  lockbadge/.pic={
+    \fill[fixgrey] (0,0) circle (0.095);
+    \draw[white, line width=0.6pt] (-0.032,0.006) arc (180:0:0.032);
+    \fill[white, rounded corners=0.2pt] (-0.05,-0.05) rectangle (0.05,0.014);
+  },
+}
+
+% ---- code-listing style for the initial-harness figures ----
+\definecolor{lstbg}{HTML}{FAFAFB}
+\definecolor{lstframe}{HTML}{D5D8DD}
+\definecolor{lstkw}{HTML}{1052B8}
+\definecolor{lststr}{HTML}{B25A05}
+\definecolor{lstnum}{HTML}{9AA0A8}
+\definecolor{lstcom}{HTML}{6B7280}
+\lstdefinestyle{harness}{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{lstkw},
+  stringstyle=\color{lststr},
+  commentstyle=\color{lstcom},
+  deletekeywords={None,True,False},
+  emph={str,list,dict,int,tuple},
+  emphstyle=\color{lstkw},
+  numbers=left,
+  numberstyle=\ttfamily\scriptsize\color{lstnum},
+  numbersep=9pt,
+  backgroundcolor=\color{lstbg},
+  frame=single,
+  rulecolor=\color{lstframe},
+  framesep=5pt,
+  breaklines=true,
+  breakindent=14pt,
+  breakautoindent=false,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=20pt,
+  xrightmargin=1pt,
+  aboveskip=2pt,
+  belowskip=2pt,
+}
+
+%% ---------------------------------------------------------------------
+\title{Supplementary Material: Self-Harness Optimization for\\
+Recursive Language Models under Multi-Metric Evaluation}
+\author{
+    Anonymous Submission
+}
+\affiliations{
+}
+
+\begin{document}
+
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thealgorithm}{S\arabic{algorithm}}
+
+\maketitle
+
+\noindent This document is optional supplementary material for the MultiRobust@AAAI-27
+submission of the same title: implementation specifications, the full
+surface definitions, the fork's departures from the proposed Self-Harness
+algorithm, experimental protocol and provenance, measurement and
+saved-observation contracts, a direct five-round OBLIQ-Bench Math optimization
+attempt, and the reproducibility
+record. The main paper is self-contained without it.
+
+\paragraph{Roadmap.}
+Appendices A--C specify the runtime, edit surfaces, departures from the proposed
+algorithm, and the non-duplicative implementation details needed to interpret
+the executed loop. Appendix D records experimental protocol, saved contracts,
+and provenance. Appendix E reports the direct OBLIQ-Bench Math optimization
+attempt, and Appendix F records frozen specifications, provenance identities,
+and aggregation rules without relying on a separate artifact submission.
+
+\appendix
+\input{aaai27/optimization_appendix.tex}
+
+\section{Direct OBLIQ-Bench Math Optimization (Five Rounds)}
+\label{sec:obliq-five-round}
+
+The main paper's Cross-Task Transfer result (Table~5) evaluates \emph{frozen}
+harnesses -- \hzero{}, \hzerostar{}, and the OOLONG-Pairs round-10 incumbent
+-- on OBLIQ-Bench Math with no OBLIQ-specific optimization. Separately, we ran
+the loop directly on OBLIQ-Bench Math: same \hzero{} seed
+(content hash
+\hashid{bbfdbcfdecc406b532bb59e26b75ec6cbc3379e01a0b813e47c92199be62cd07},
+identical to the OOLONG-Pairs run's round-1
+baseline) and the same DeepSeek-V4-Flash backbone, blending pool sizes 200,
+500, and 1000 (8 held-in, 8 held-out instances per pool size), with $m{=}2$
+mining and $v{=}3$ validation attempts, candidate ceiling $k{=}4$, round
+ceiling $T{=}10$, and patience $p{=}5$. Every one of the five rounds'
+top-ranked candidate was rejected, so the run stopped on patience (five
+consecutive rejections) well short of the round ceiling, and the frozen
+result is \hzero{} itself -- no promoted edit exists for OBLIQ-Bench Math
+under this configuration. \hzero{}'s own held-out macro NDCG@10 here is
+.3845 (6/72 exact passes), measured on the same 24 held-out instances
+(72 runs, three attempts each) used as each round's baseline.
+This .3845 validation value is not comparable to the .0850 full-corpus transfer
+score in the main paper: optimization ranks within restricted 200/500/1000
+document pools on a different split, whereas transfer evaluation ranks over the
+frozen 3,507-document corpus. The two evaluations therefore differ in candidate
+set size, query split, and purpose.
+The direct run's configuration identity is
+\hashid{08ed4c9eab18db5846da79f4594dda7453ff75ec315b07ba4e78187726c4d2d1},
+and the SHA-256 of its split manifest is
+\hashid{32f2568ca980de1af0fa2fd35ece240a22ebb916cc6c1d6d56813ff560e3aa89}.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}clrl@{}}
+\toprule
+R & Surface changed & $\Delta$NDCG@10 & Decision \\
+\midrule
+1 & \sid{S2} decomposition      & $-$.0635 & Rej.: below $\tau_{\mathrm{imp}}$ \\
+2 & \sid{S4} verification       & $-$.1027 & Rej.: below $\tau_{\mathrm{imp}}$ \\
+3 & \sid{S3} execution          & $-$.0998 & Rej.: below $\tau_{\mathrm{imp}}$ \\
+4 & \sid{S9} answer middleware  & $-$.0420 & Rej.: below $\tau_{\mathrm{imp}}$ \\
+5 & \sid{S1} REPL contract      & $-$.0963 & Rej.: below $\tau_{\mathrm{imp}}$,\\
+  & & & \quad cost band \\
+\bottomrule
+\end{tabular}
+\caption{All five rounds of the direct OBLIQ-Bench Math run, against
+$\tau_{\mathrm{imp}}{=}0.01$. $\Delta$NDCG@10 is the top-ranked candidate's
+heldout macro delta against \hzero{} (72 runs). The surface actually changed
+is read from each round's materialized harness, not the proposer's own
+self-reported surface label, which disagreed with the materialized edit in
+two of five rounds (rounds 2 and 5).}
+\label{tab:obliq-five-round}
+\end{table}
+
+Every round's edit targeted a real, cited failure mode -- round 1 replaced
+free-form context probing with a forced parse-every-block loop; round 2 and
+round 4 both added explicit \texttt{RANKED:\ [...]} format enforcement (S4
+pre-submission and S9 post-hoc, respectively); round 3 forced systematic
+accumulation and coverage verification across sub-calls; round 5 told the
+root to prefer \texttt{rlm\_query} over \texttt{llm\_query} when selecting
+from many candidates. None improved held-out NDCG@10, and the two edits
+aimed specifically at \texttt{wrong\_format} failures did not even reduce
+that cause: \hzero{}'s baseline has 6/72 \texttt{wrong\_format} runs, against
+8/72 for round 2's candidate and 7/72 for round 4's. Round 5's edit also
+raised mean cost by 208\% (11/72 runs resource-terminated), failing the
+validation cost band independently of its quality regression. One possible
+reading is that OBLIQ-Bench Math's failure modes are not well addressed by
+any single-surface edit under this proposer and margin configuration; this
+run does not establish that no edit could help, only that the five actually
+proposed and admitted top-ranked candidates did not.
+
+\input{aaai27/reproducibility_appendix.tex}
+
+% AAAI sets the bibliography style itself (aaai2027.bst) — no \bibliographystyle.
+\bibliography{aaai27/references}
+
+% Full-width source listings are placed as end matter. Keeping them out of the
+% earlier float queue lets the short supplementary bibliography share the final
+% prose page instead of being forced onto an otherwise empty page. Cross-
+% references and numbering are unchanged.
+\input{aaai27/figures/Figure_1}
+\input{aaai27/figures/Figure_A1}
+\input{aaai27/figures/Figure_A2}
+\input{aaai27/figures/Figure_A3}
+\input{aaai27/figures/Figure_A4}
+
+\end{document}

@@ -1,11 +1,11 @@
 \section{Results}
 \label{sec:results}
-\suppressfloats[t]
 
 \subsection{Adaptive Validation Improves, but Is Not a Final Test}
 
-Across the optimization history, the starting incumbent's validation F1 of
-.5729 rises to .8091 for the final promoted candidate (+41.2\% relative).
+The ten-round trajectory shows that the optimizer can discover and accumulate
+useful RLM control edits: the starting incumbent's validation F1 of .5729 rises
+to .8091 for the final promoted candidate (+41.2\% relative).
 Recorded tokens fall from 45.11M to 42.47M (5.9\%), provider cost from
 \$7.788 to \$2.585 (66.8\%), and terminal failures from 23/72 to 0. These
 endpoints look jointly favorable, but they were selected after repeated
@@ -22,14 +22,16 @@ treated as promoted.
 \input{aaai27/figures/optimization_trajectory}
 
 Figure~\ref{fig:optimization-trajectory}'s side panel also demonstrates why
-this run is not a Pareto-aware optimizer. Round 6 improves every displayed
-objective (F1, tokens, failures) but is rejected by the scalar threshold,
+this run is not a Pareto-aware optimizer. Round 6 strictly improves F1 and
+token use while remaining no worse in terminal failures, but is rejected by
+the scalar threshold,
 while round 7 is promoted despite a 65.8\% provider-cost increase (its token
 count falls 33.8\%). Applying Equation~\ref{eq:pareto-audit} to the available
 round-level objectives, round 6 dominates its incumbent, whereas round 7 and its incumbent are
-non-dominated because quality and tokens improve but cost worsens. The scalar
-gate therefore produces \textbf{opposite decisions to the Pareto relation in
-both rounds}. The appropriate claim is \emph{post hoc Pareto evaluation of a
+non-dominated because quality and tokens improve but cost worsens. Round 6
+therefore directly conflicts with dominance, whereas round 7 exposes an
+unresolved quality--cost trade-off that the scalar gate resolves in favor of
+quality. The appropriate claim is \emph{post hoc Pareto evaluation of a
 constrained quality optimizer}.
 
 \subsection{Pareto-Aware Frozen Length Audit}
@@ -44,46 +46,35 @@ Method & F1 & Tokens & Cost & Fail. & Instab. \\
 \hzero{}      & .6967 & 53.55M & \$2.788 & 6 & .2289 \\
 \hzerostar{}  & .7248 & \textbf{26.72M} & \textbf{\$1.733} & 6 & .2048 \\
 \shrlm{}      & \textbf{.7442} & 58.08M & \$2.915 & \textbf{2} & \textbf{.1630} \\
+\midrule 
 $\lambda$-RLM & .8472 &  1.05M & \$0.144 & 0 & .0321 \\
 \bottomrule
 \end{tabular}
 \caption{Frozen 48-task OOLONG-Pairs test (96 runs/method). Tokens and cost are
 totals; Fail. counts terminal failures. Instab. is the mean within-task absolute
 difference between two attempts. $\lambda$-RLM is task-specific and its host
-compute is unpriced. Bold marks the best generic harness on each objective.}
+compute is unpriced. Bold marks the best generic harness on each objective (excluding $\lambda$-RLM).}
 \label{tab:frozen48}
 \end{table}
 
+
 \begin{table}[ht]
-\centering\scriptsize
-\setlength{\tabcolsep}{3.2pt}
-\renewcommand{\arraystretch}{1.02}
-\begin{tabular}{@{}llrrrr@{}}
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-Method & Metric & 8K & 16K & 32K & Macro / total \\
+Method & 8K & 16K & 32K & Macro F1 \\
 \midrule
-\hzero{} & F1 & .7891 & .6481 & .6529 & .6967 \\
- & Tokens & 19.03M & 20.99M & 13.52M & 53.55M \\
- & Cost & \$0.816 & \$1.071 & \$0.900 & \$2.788 \\
-\addlinespace[2pt]
-\hzerostar{} & F1 & .6504 & \textbf{.7591} & \textbf{.7649} & .7248 \\
- & Tokens & \textbf{10.39M} & \textbf{8.81M} & \textbf{7.53M} & \textbf{26.72M} \\
- & Cost & \textbf{\$0.496} & \textbf{\$0.529} & \textbf{\$0.708} & \textbf{\$1.733} \\
-\addlinespace[2pt]
-\shrlm{} & F1 & \textbf{.8185} & .7142 & .7000 & \textbf{.7442} \\
- & Tokens & 18.07M & 22.40M & 17.61M & 58.08M \\
- & Cost & \$0.725 & \$0.931 & \$1.259 & \$2.915 \\
-\addlinespace[2pt]
-$\lambda$-RLM & F1 & .8829 & .8440 & .8148 & .8472 \\
- & Tokens & 0.129M & 0.328M & 0.592M & 1.05M \\
- & Cost & \$0.016 & \$0.050 & \$0.078 & \$0.144 \\
+\hzero{} & .7891 & .6481 & .6529 & .6967 \\
+\hzerostar{} & .6504 & \textbf{.7591} & \textbf{.7649} & .7248 \\
+\shrlm{} & \textbf{.8185} & .7142 & .7000 & \textbf{.7442} \\
+$\lambda$-RLM & .8829 & .8440 & .8148 & .8472 \\
 \bottomrule
 \end{tabular}
-\caption{Per-length frozen results for all four conditions. Each cell reports
-mean F1, total recorded tokens, or total provider cost. Each length contains
-16 tasks and 32 runs per method; the final column is macro F1 or the total over
-all 96 runs. Bold marks the best generic harness; $\lambda$-RLM is specialized
-and its host computation is unpriced.}
+\caption{Mean F1 by input length on the frozen test. Each length contains
+16 tasks and 32 runs per method. The final column reports macro F1 across
+lengths. Bold marks the best generic harness; $\lambda$-RLM is a
+task-specific reference.}
 \label{tab:frozen48-length}
 \end{table}
 
@@ -91,7 +82,7 @@ On the frozen test (Tables~\ref{tab:frozen48}--\ref{tab:frozen48-length}), \hzer
 \hzero{}: it has higher F1, about half the tokens, 38\% lower cost, equal
 failures, and lower instability. \shrlm{} raises observed F1 by .0194 over
 \hzerostar{} and reduces failures, but uses 117\% more tokens and costs 68\%
-more; neither dominates the other. The paired task-bootstrap interval for the
+more \SC{What's the cost not in tokens? Or is it because cost is superlinear in the number of tokens?}; neither dominates the other. The paired task-bootstrap interval for the
 F1 difference is $[-.0521,.0935]$. By length, \shrlm{}--\hzerostar{} is +.1680
 at 8K (95\% CI $[.0352,.3143]$), $-.0450$ at 16K
 ($[-.1590,.0561]$), and $-.0649$ at 32K ($[-.1586,.0278]$). Relative to
@@ -137,8 +128,8 @@ $[-.0417,.1212]$ crosses zero and resource use is higher. $\lambda$-RLM's
 .1158 advantage over \shrlm{} is resolved ($[.0737,.1657]$).
 
 \begin{table}[ht]
-\centering\scriptsize
-\setlength{\tabcolsep}{3.5pt}
+\centering\small
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Method & NDCG@10 & Tokens & Cost & Wrong fmt. \\
@@ -162,20 +153,17 @@ from 7/80 to 29/80. This loss is resolved despite \shrlm{} using 28.0\% fewer
 tokens and 36.1\% lower provider cost. \hzerostar{} also has higher observed
 NDCG@10 than \hzero{} by .0190, although its interval
 $[-.0051,.0447]$ crosses zero. Because no OBLIQ feedback enters the search,
-the result provides a concrete counterexample to broad cross-task robustness
-claims for the learned harness.
+the result provides a concrete counterexample to broad \mbox{cross-task}
+robustness claims for the learned harness. A separate five-round attempt to
+optimize directly on OBLIQ-Bench Math also failed to promote any candidate;
+Supplement Appendix~I reports all five per-round rejections.
 
-\section{Discussion and Conclusion}
 
-The optimization run is successful as an engineering search: it discovers a
-harness with much better adaptive validation behavior and fewer formatting
-failures. It is not evidence that the final harness is unconditionally better.
-Frozen evaluation instead identifies a quality--efficiency frontier, unresolved
-quality differences between generic harnesses, a decisive advantage for a
-task-specific algorithm, and negative transfer. Reproducible AI reporting should
-therefore distinguish three objects: the adaptive optimization record, an
-untouched frozen test, and the multi-objective deployment choice. Publishing all
-attempts and failures changes the scientific conclusion from ``automatic harness
-improvement'' to the narrower and better-supported finding: scalar-guided
-self-harnessing can find useful trade-offs, but robust improvement requires an
-external Pareto audit.
+% Reproducible AI reporting should
+% therefore distinguish three objects: the adaptive optimization record, an
+% untouched frozen test, and the multi-objective deployment choice. 
+% Publishing all
+% attempts and failures changes the scientific conclusion from ``automatic harness
+% improvement'' to the narrower and better-supported finding: scalar-guided
+% self-harnessing can find useful trade-offs, but robust improvement claims
+% require an external Pareto audit.

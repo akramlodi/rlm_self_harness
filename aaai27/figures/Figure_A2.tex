@@ -1,0 +1,42 @@
+% Appendix figure: the literal registry construction of H0*.
+% Companion to Figure_1.tex (H0's ten builders) in the same style; H0* reuses
+% H0's S6-S10 floor builders verbatim, so only the prompt surfaces and the
+% orchestrator flag differ here.
+% AAAI: full-width figure* (code lines are too wide for one column); figure*
+% only supports [t] placement in AAAI (stfloats is forbidden).
+\begin{figure*}[t]
+    \centering
+    \begin{lstlisting}[style=harness, gobble=4]
+    # shrlm/rlm_harness.py: the hand-authored reference harness.
+    # S6-S10 are reused unchanged from H0's floor builders (build_runtime_policy,
+    # build_metadata, build_repl_helpers, build_sub_repl_helpers,
+    # build_answer_middleware, build_skills); only S1-S2 and orchestrator differ.
+
+    # H0* - S1 is RLM_SYSTEM_PROMPT verbatim; the runtime appends
+    # ORCHESTRATOR_ADDENDUM itself (orchestrator=True), so S2-S5 are empty:
+    # their content arrives through the addendum, not through a surface.
+    H0_STAR = Harness(
+        name="H0*",
+        orchestrator=True,
+        repl_contract=RLM_SYSTEM_PROMPT,                                  # S1
+        decomposition_instruction="",                                    # S2
+        execution_instruction="",                                        # S3
+        verification_instruction="",                                     # S4
+        recovery_instruction="",                                         # S5
+        runtime_policy=build_runtime_policy(),                           # S6
+        metadata=build_metadata,                                         # S7
+        repl_helpers=build_repl_helpers(),                               # S8
+        sub_repl_helpers=build_sub_repl_helpers(),                       # S8
+        answer_middleware=build_answer_middleware(),                     # S9
+        skills=build_skills(),                                           # S10
+    )
+    \end{lstlisting}
+    \caption{Registry construction of the hand-authored reference harness
+    \hzerostar{}, alongside \hzero{} (Figure~\ref{fig:edit-surfaces}). Its S1 is
+    the shipped orchestrator prompt (Figure~\ref{fig:rlm-system-prompt}),
+    concatenated at runtime with \texttt{ORCHESTRATOR\_ADDENDUM}
+    (Figure~\ref{fig:orchestrator-addendum}) because \texttt{orchestrator=True};
+    S2--S5 are empty because that content arrives through the addendum instead.
+    \hzerostar{} is not an optimization seed; optimization starts from \hzero{}.}
+    \label{fig:h0star-construction}
+\end{figure*}

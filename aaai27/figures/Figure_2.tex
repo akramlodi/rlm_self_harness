@@ -1,8 +1,7 @@
 % Figure 2: one Self-Harness optimization round as a loop, with pictogram panels.
 % Four stages: weakness mining -> independent candidate proposal -> screening
-% tournament -> full validation of the winner, plus the two bounded fallbacks
-% (re-attribution after an all-rejected screen; one-step refinement after a
-% rejected winner).
+% tournament -> full validation of the winner, plus the executed bounded
+% fallback (re-attribution after an all-rejected screen).
 % Relies on the palette (editgreen, editfill, fixgrey, fixfill, envtint, subtint,
 % inkcol), card macros (\cardhd, \cardsb), and the penbadge/lockbadge pics defined
 % in the preamble of aaai2027_paper.tex.
@@ -13,15 +12,17 @@
 \definecolor{scrtint}{HTML}{F1EDF8}
 %
 % ---- glyph library (figure-local) -------------------------------------------
-% Nested tikzpictures inherit nothing from the outer picture; glyphrow restores
-% fonts, colors, and arrow tips for the in-box panels.
+% All panels are drawn directly in the outer picture (no nested tikzpictures,
+% whose inner nodes drift against inner paths), at fixed offsets from the
+% centre of fixed-size cards, so every glyph and label lands where specified.
 \tikzset{
-  % sharp corners: the enclosing stage/harnessbox node's rounded corners=7pt
-  % stays in force inside the node text's nested tikzpicture and would turn
-  % every cornered path (checkmarks, cells) into a smooth swoosh.
-  glyphrow/.style={font=\sffamily\scriptsize, line width=0.6pt, inkcol,
+  % in-card glyph scope: smaller strokes/tips; sharp corners so the card's
+  % rounded corners do not soften checkmarks and cells
+  glyph/.style={font=\sffamily\footnotesize, line width=0.6pt, inkcol,
     sharp corners, >={Stealth[round,length=3pt]}, every node/.style={text=inkcol,
-    inner sep=1pt, align=center}, baseline=(current bounding box.center)},
+    inner sep=1pt, align=center}},
+  glab/.style={anchor=north, font=\sffamily\footnotesize, align=center},
+  garrow/.style={->, black!55},
   % task card: a mining-data task instance (plain document)
   taskcard/.pic={
     \draw[rounded corners=1.5pt, fill=white, draw=black!40] (-0.42,-0.5) rectangle (0.42,0.5);
@@ -30,18 +31,13 @@
   },
   % Execution call tree; uniform nodes carry no semantic correctness labels.
   calltree/.pic={
-    % edges first, dots after, so the dots sit on top
     \draw[black!55] (0,0.55) -- (-0.45,0.0);
     \draw[black!55] (0,0.55) -- (0,0.0);
     \draw[black!55] (0,0.55) -- (0.45,0.0);
     \draw[black!55] (0.45,0.0) -- (0.27,-0.48);
     \draw[black!55] (0.45,0.0) -- (0.63,-0.48);
-    \fill[inkcol] (0,0.55) circle (0.07);
-    \fill[inkcol] (-0.45,0.0) circle (0.07);
-    \fill[inkcol] (0,0.0) circle (0.07);
-    \fill[inkcol] (0.45,0.0) circle (0.07);
-    \fill[inkcol] (0.27,-0.48) circle (0.07);
-    \fill[inkcol] (0.63,-0.48) circle (0.07);
+    \foreach \p in {(0,0.55),(-0.45,0.0),(0,0.0),(0.45,0.0),(0.27,-0.48),(0.63,-0.48)}{
+      \fill[inkcol] \p circle (0.07);}
   },
   % two failure clusters grouped by signature
   clusterpair/.pic={
@@ -54,22 +50,20 @@
     \fill[valhd] (0.52,-0.1) circle (0.07);
     \draw[valhd, dashed, line width=0.5pt] (0.38,-0.02) ellipse (0.3 and 0.3);
   },
-  % the fixed model acting as proposer; the H_t subtitle (a node placed in the
-  % panel, not here -- nodes inside pics can drift off the pic's paths) marks
-  % the current harness it edits
+  % the fixed model acting as proposer (card centred on the origin)
   proposercard/.pic={
-    \draw[rounded corners=2pt, fill=white, draw=black!40] (-0.45,-0.68) rectangle (0.45,0.55);
-    \fill[inkcol] (0,0.22) circle (0.11);
-    \fill[inkcol] (-0.2,-0.18) arc (180:0:0.2) -- cycle;
-    \path (0.45,0.55) pic[scale=1.3] {lockbadge};
+    \draw[rounded corners=2pt, fill=white, draw=black!40] (-0.45,-0.6) rectangle (0.45,0.6);
+    \fill[inkcol] (0,0.28) circle (0.11);
+    \fill[inkcol] (-0.2,-0.12) arc (180:0:0.2) -- cycle;
+    \path (0.45,0.6) pic[scale=1.3] {lockbadge};
   },
-  % three stacked task cards: the small screening subset V_s
+  % three stacked task cards: the small screening subset V_s (centred)
   subsetcards/.pic={
     \foreach \d in {0.16,0.08,0}{
       \draw[rounded corners=1.5pt, fill=white, draw=black!40]
-        (-0.32+\d,-0.42+\d) rectangle (0.32+\d,0.38+\d);}
-    \foreach \y in {0.2,0.02,-0.16}{
-      \draw[line width=0.5pt, black!40] (-0.18,\y) -- (0.2,\y);}
+        (-0.4+\d,-0.48+\d) rectangle (0.24+\d,0.32+\d);}
+    \foreach \y in {0.14,-0.04,-0.22}{
+      \draw[line width=0.5pt, black!40] (-0.26,\y) -- (0.12,\y);}
   },
   % Winner and incumbent on the same full held-out validation tasks.
   splitcheck/.pic={
@@ -90,11 +84,12 @@
     \draw[white, line width=1.1pt, line cap=round] (-0.08,-0.16) -- (0.08,-0.32);
     \draw[white, line width=1.1pt, line cap=round] (-0.08,-0.32) -- (0.08,-0.16);
   },
-  % Surface-grid cells (S1-S9, reading order). Each cell is ONE node whose own
-  % border is the cell frame and whose text is the label -- separate \draw
-  % rectangles + \node labels drift apart in this document (path-vs-node offset
-  % triggered by earlier nested pictures), and a single node cannot misalign
-  % with itself.
+  % person glyph used in the harness-card titles
+  person/.pic={
+    \fill[inkcol] (0,0.22) circle (0.11);
+    \fill[inkcol] (-0.2,-0.18) arc (180:0:0.2) -- cycle;
+  },
+  % Surface-grid cells: each cell is one node (frame + label together).
   cellnode/.style={rounded corners=1pt, inner sep=0pt, minimum width=0.38cm,
     minimum height=0.38cm, font=\sffamily\scriptsize, align=center},
   cellplain/.style={cellnode, fill=white, draw=fixgrey, line width=0.5pt, text=black!50},
@@ -104,12 +99,11 @@
   minicell/.style={rounded corners=0.6pt, inner sep=0pt, minimum width=0.17cm,
     minimum height=0.17cm, fill=white, draw=fixgrey, line width=0.4pt},
   minihit/.style={minicell, fill=editgreen, draw=editgreen},
-  % screening-rank bars and per-length delta bars (single nodes, see above)
-  rankbar/.style={inner sep=0pt, minimum height=0.13cm, anchor=west},
-  dbar/.style={inner sep=0pt, minimum width=0.2cm},
+  rankbar/.style={inner sep=0pt, minimum height=0.15cm, anchor=west},
+  dbar/.style={inner sep=0pt, minimum width=0.24cm},
 }
-% \minigrid{x}{y}{hit}{label}: a 3x3 + 1 unlabeled surface grid whose cell
-% number <hit> (1-10) is the candidate's single edited surface.
+% \minigrid{x}{y}{hit}{label}: a 3x3 + 1 unlabeled surface grid (top-left cell
+% centre at (x, y+0.42)) whose cell number <hit> (1-10) is the single edit.
 \newcommand{\minigrid}[4]{%
   \foreach \j [count=\r from 0] in {2,1,0}{
     \foreach \i in {0,1,2}{
@@ -118,184 +112,166 @@
       \node[c] at ({#1+\i*0.21},{#2+\j*0.21}) {};}}
   \ifnum#3=10 \tikzset{c/.style=minihit}\else\tikzset{c/.style=minicell}\fi
   \node[c] at ({#1+0.21},{#2-0.21}) {};
-  \node[font=\sffamily\scriptsize] at ({#1+0.21},{#2-0.48}) {#4};
+  \node[font=\sffamily\scriptsize, anchor=north] at ({#1+0.21},{#2-0.33}) {#4};
+}
+% \surfgrid{prefix}{new-cell}: the S1-S10 grid of a harness card (S2, S6
+% previously edited; <new-cell> drawn as the newly promoted edit, 0 = none),
+% with the fixed-model box and a "+" to its left.
+\newcommand{\surfgrid}[2]{%
+  \node[rounded corners=2pt, draw=fixgrey, dashed, line width=0.7pt, fill=white,
+    minimum width=1.1cm, minimum height=1.0cm, font=\sffamily\footnotesize]
+    (#1mc) at (-1.5,0.05) {fixed\\ model};
+  \path (#1mc.north east) pic[scale=1.3] {lockbadge};
+  \foreach \j [count=\r from 0] in {1,0,-1}{
+    \foreach \i in {0,1,2}{
+      \pgfmathtruncatemacro{\slab}{\r*3+\i+1}
+      \tikzset{c/.style=cellplain}
+      \ifnum\slab=2 \tikzset{c/.style=celledited}\fi
+      \ifnum\slab=6 \tikzset{c/.style=celledited}\fi
+      \ifnum\slab=#2 \tikzset{c/.style=cellnew}\fi
+      \node[c] (#1cell\slab) at ({0.3+\i*0.46},{0.05+\j*0.46}) {S\slab};}}
+  \node[cellplain] (#1cell10) at (0.76,-0.87) {S10};
+  \coordinate (#1plus) at ($(#1mc.east)!0.5!(#1cell4.west)$);
+  \draw[black!55, line width=1.1pt, line cap=round]
+    ($(#1plus)+(-0.13,0)$) -- ($(#1plus)+(0.13,0)$)
+    ($(#1plus)+(0,-0.13)$) -- ($(#1plus)+(0,0.13)$);
 }
 %
 % AAAI: the three-column loop diagram spans both columns (figure*, [t] only).
 \begin{figure*}[t]
 \centering
-\resizebox{\textwidth}{!}{%
+\resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[
-  font=\sffamily\small, line width=0.7pt, inkcol,
+  font=\sffamily\large, line width=0.7pt, inkcol,
   >={Stealth[round,length=5pt]},
   every node/.style={text=inkcol},
-  stage/.style={rounded corners=7pt, draw=black!30, line width=1pt, align=center,
-    inner sep=8pt, text width=70mm,
+  card/.style={rounded corners=7pt, draw=black!30, line width=1pt,
+    minimum height=4.0cm, inner sep=0pt,
     drop shadow={shadow xshift=0.4pt, shadow yshift=-0.7pt, opacity=0.22, fill=black!60}},
-  harnessbox/.style={rounded corners=7pt, draw=black!30, line width=1pt, align=center,
-    inner sep=8pt, text width=48mm,
-    drop shadow={shadow xshift=0.4pt, shadow yshift=-0.7pt, opacity=0.22, fill=black!60}},
+  stage/.style={card, minimum width=9.4cm},
+  harnessbox/.style={card, minimum width=6.4cm},
+  cardtitle/.style={font=\sffamily\large\bfseries, inner sep=0pt},
   flow/.style={->, black!55, line width=1.4pt},
-  flowlab/.style={font=\sffamily\scriptsize\itshape, text=black!55},
+  flowlab/.style={font=\sffamily\normalsize\itshape, text=black!55},
 ]
+% 2x3 reading grid, left to right then down:
+%   row 1: cur -> 1. mine -> 2. prop
+%   row 2: new <- 4. val  <- 3. scr
+\node[harnessbox, fill=fixfill] (cur)  at (0,0)       {};
+\node[stage, fill=envtint]      (mine) at (10.5,0)    {};
+\node[stage, fill=editfill]     (prop) at (22.9,0)    {};
+\node[stage, fill=scrtint]      (scr)  at (22.9,-6.2) {};
+\node[stage, fill=subtint]      (val)  at (10.5,-6.2) {};
+\node[harnessbox, fill=editfill] (new) at (0,-6.2)    {};
 
-% ================= middle column: the four stages =================
-\node[stage, fill=envtint] (mine)
-  {{\cardhd\color{minehd} 1.~Weakness Mining}\\[4pt]
-   \begin{tikzpicture}[glyphrow]
-     \pic at (0,0) {taskcard};
-     \node at (0,-0.95) {run $\mathrm{H}_t$ on\\ held-in tasks};
-     \draw[->, black!55] (0.6,0) -- (1.0,0);
-     \pic at (1.7,0) {calltree};
-     \node at (1.7,-0.95) {trace-based\\ diagnosis};
-     \draw[->, black!55] (2.45,0) -- (2.85,0);
-     \pic at (3.65,0) {clusterpair};
-     \node at (3.65,-0.95) {cluster\\ by $\phi$};
-   \end{tikzpicture}};
+% ---- titles (all on the same baseline offset from the card top) ----
+\node[cardtitle] (curt) at ([yshift=-0.5cm]cur.north) {Current RLM Harness $\mathrm{H}_t$};
+\path ([xshift=0.35cm]curt.east) pic[scale=0.8] {person};
+\node[cardtitle] (newt) at ([yshift=-0.5cm]new.north) {Updated RLM Harness $\mathrm{H}_{t+1}$};
+\path ([xshift=0.35cm]newt.east) pic[scale=0.8] {person};
+\node[cardtitle, text=minehd]    at ([yshift=-0.5cm]mine.north) {1.~Weakness Mining};
+\node[cardtitle, text=editgreen] at ([yshift=-0.5cm]prop.north) {2.~Independent Candidate Proposal};
+\node[cardtitle, text=scrhd]     at ([yshift=-0.5cm]scr.north)  {3.~Screening Tournament};
+\node[cardtitle, text=valhd]     at ([yshift=-0.5cm]val.north)  {4.~Full Validation and Promotion};
 
-\node[stage, fill=editfill, below=12mm of mine] (prop)
-  {{\cardhd\color{editgreen} 2.~Independent Candidate Proposal}\\[4pt]
-   \begin{tikzpicture}[glyphrow]
-     % stacked proposer inputs, each with its own arrow into the proposer card
-     \node[anchor=east, align=right, font=\sffamily\scriptsize] (inp1) at (0.35,0.52) {operation evidence};
-     \node[anchor=east, align=right, font=\sffamily\scriptsize] (inp2) at (0.35,0.1) {surface\\ capabilities};
-     \node[anchor=east, align=right, font=\sffamily\scriptsize] (inp3) at (0.35,-0.32) {edit history};
-     \foreach \n in {inp1,inp2,inp3}{
-       \draw[->, black!55] ([xshift=2pt]\n.east) -- ([xshift=17pt]\n.east);}
-     \pic at (1.55,0.1) {proposercard};
-     \node[font=\scriptsize, text=black!55] at (1.55,-0.27) {$\mathrm{H}_t$};
-     \node at (1.55,-0.8) {proposer\\(fixed model)};
-     \draw[->, black!55] (2.15,0.1) -- (2.55,0.1);
-     % k = 4 separate candidates, one edited surface each (never merged)
-     \minigrid{2.75}{0.05}{4}{$C_1$}
-     \minigrid{3.5}{0.05}{8}{$C_2$}
-     \minigrid{4.25}{0.05}{4}{$C_3$}
-     \minigrid{5.0}{0.05}{2}{$C_4$}
-     \node at (3.92,-0.95) {$\le k$ separate harnesses,\\ one edited surface each};
-   \end{tikzpicture}};
+% ---- current / updated harness: fixed model + editable surfaces ----
+\begin{scope}[glyph, shift={(cur.center)}, xshift=0.25cm]
+  \surfgrid{cur}{0}
+  \node[glab] (eslab) at (0.76,-1.15) {Editable Surfaces};
+  \node[glab, font=\sffamily\scriptsize, text=black!55] at (eslab.south) {green: prev.\ edited};
+\end{scope}
+\begin{scope}[glyph, shift={(new.center)}, xshift=0.25cm]
+  \surfgrid{new}{4}
+  \node[glab, font=\sffamily\scriptsize, text=black!62] at (-0.25,-1.2)
+    {$\mathrm{H}_t$ plus the winner's single edit (\textbf{S4})};
+\end{scope}
 
-\node[stage, fill=scrtint, below=12mm of prop] (scr)
-  {{\cardhd\color{scrhd} 3.~Screening Tournament}\\[4pt]
-   \begin{tikzpicture}[glyphrow]
-     \pic at (0,0.05) {subsetcards};
-     \node at (0.05,-0.95) {$\mathrm{H}_t$, $C_1..C_k$ on small\\ subset $V_s$, $v_s$ attempt};
-     \draw[->, black!55] (0.85,0.05) -- (1.25,0.05);
-     % candidates ranked by metric change vs. the incumbent on V_s
-     \draw[black!45, line width=0.5pt] (2.35,-0.48) -- (2.35,0.56);
-     \node[rankbar, minimum width=1.05cm, fill=editgreen] at (2.35,0.36) {};
-     \node[rankbar, minimum width=0.7cm, fill=black!35] at (2.35,0.12) {};
-     \node[rankbar, minimum width=0.35cm, fill=black!35] at (2.35,-0.12) {};
-     \node[rankbar, minimum width=0.5cm, fill=rejred!70, anchor=east] at (2.35,-0.36) {};
-     \foreach \y/\c in {0.36/C_3,0.12/C_1,-0.12/C_4,-0.36/C_2}{
-       \node[font=\sffamily\scriptsize, anchor=east] at (1.8,\y) {$\c$};}
-     \node at (2.6,-0.95) {rank by $\Delta$\\ (ranking only)};
-     \draw[->, black!55] (3.6,0.05) -- (4.0,0.05);
-     \node[circle, fill=editgreen, text=white, inner sep=1.5pt, font=\sffamily\small]
-       (win) at (4.55,0.05) {$C^\star$};
-     \node at (4.55,-0.95) {top-ranked\\ advances};
-   \end{tikzpicture}};
+% ---- 1. weakness mining ----
+\begin{scope}[glyph, shift={(mine.center)}]
+  \pic at (-2.6,0.1) {taskcard};
+  \node[glab] at (-2.6,-0.65) {run $\mathrm{H}_t$ on\\ held-in tasks};
+  \draw[garrow] (-1.95,0.1) -- (-1.0,0.1);
+  \pic at (-0.1,0.05) {calltree};
+  \node[glab] at (0,-0.65) {trace-based\\ diagnosis};
+  \draw[garrow] (0.85,0.1) -- (1.8,0.1);
+  \pic at (2.6,0.12) {clusterpair};
+  \node[glab] at (2.6,-0.65) {cluster\\ by $\phi$};
+\end{scope}
 
-\node[stage, fill=subtint, below=12mm of scr] (val)
-  {{\cardhd\color{valhd} 4.~Full Validation and Promotion}\\[4pt]
-   \begin{tikzpicture}[glyphrow]
-     \pic at (0,0) {splitcheck};
-     \node at (0,-1.05) {$C^\star$ vs.\ $\mathrm{H}_t$ on\\ all of $V$, $v$ att.};
-     \draw[->, black!55] (0.65,0) -- (1.35,0);
-     % per-length F1 deltas against their veto lines -tau_l
-     \draw[black!45, line width=0.5pt] (1.75,0.05) -- (3.45,0.05);
-     \node[dbar, minimum height=0.32cm, fill=editgreen, anchor=south] at (2.05,0.05) {};
-     \node[dbar, minimum height=0.14cm, fill=rejred!70, anchor=north] at (2.6,0.05) {};
-     \node[dbar, minimum height=0.48cm, fill=editgreen, anchor=south] at (3.15,0.05) {};
-     \foreach \x/\t in {2.05/0.38,2.6/0.42,3.15/0.55}{
-       \draw[rejred, densely dashed, line width=0.6pt] (\x-0.2,0.05-\t) -- (\x+0.2,0.05-\t);}
-     \foreach \x/\l in {2.05/8K,2.6/16K,3.15/32K}{
-       \node[font=\sffamily\scriptsize, text=black!55] at (\x,0.72) {\l};}
-     \node at (2.6,-1.05) {$\Delta_\ell\ge-\tau_\ell$ at every length,\\ macro $\ge\tau_{\mathrm{imp}}$, cost band};
-     \draw[->, black!55] (3.85,0) -- (4.45,0);
-     \pic at (4.85,0) {acceptreject};
-     \node at (4.95,-1.05) {promote /\\ reject};
-   \end{tikzpicture}};
+% ---- 2. independent candidate proposal ----
+\begin{scope}[glyph, shift={(prop.center)}, xshift=0.2cm]
+  \foreach \y/\t in {0.45/operation evidence, 0.05/surface capabilities, -0.35/edit history}{
+    \node[anchor=east] at (-1.85,\y) {\t};
+    \draw[garrow] (-1.77,\y) -- (-1.12,\y);}
+  \pic at (-0.6,0.05) {proposercard};
+  \node[font=\sffamily\scriptsize, text=black!55] at (-0.6,-0.3) {$\mathrm{H}_t$};
+  \node[glab] at (-0.6,-0.7) {proposer\\ (fixed model)};
+  \draw[garrow] (-0.02,0.05) -- (0.55,0.05);
+  % k = 4 separate candidates, one edited surface each (never merged)
+  \minigrid{0.8}{-0.05}{4}{$C_1$}
+  \minigrid{1.55}{-0.05}{8}{$C_2$}
+  \minigrid{2.3}{-0.05}{4}{$C_3$}
+  \minigrid{3.05}{-0.05}{2}{$C_4$}
+  \node[glab] at (2.4,-0.75) {$\le k$ separate harnesses,\\ one edited surface each};
+\end{scope}
 
-% ================= side columns: current and updated harness =================
-\coordinate (sidemid) at ($(prop.south)!0.5!(scr.north)$);
-\node[harnessbox, fill=fixfill, anchor=east] (cur) at ([xshift=-10mm]sidemid -| prop.west)
-  {{\cardhd Current RLM Harness $\mathrm{H}_t$~\tikz[baseline=-2pt, scale=0.8,
-     sharp corners]{% sharp corners: the box node's rounded corners=7pt leaks
-     % into this inline picture and would distort the small glyph paths
-     \fill[inkcol] (0,0.22) circle (0.11);
-     \fill[inkcol] (-0.2,-0.18) arc (180:0:0.2) -- cycle;}}\\[4pt]
-   \begin{tikzpicture}[glyphrow]
-     % all placement via node anchors: raw-coordinate paths drift relative to
-     % nodes in this document, but paths anchored on node coordinates land true
-     \node[rounded corners=2pt, draw=fixgrey, dashed, line width=0.7pt, fill=white,
-       minimum width=1.06cm, minimum height=1.0cm, align=center] (mc) at (0,0) {fixed\\ model};
-     \path (mc.north east) pic[scale=1.3] {lockbadge};
-     \foreach \j [count=\r from 0] in {2,1,0}{
-       \foreach \i in {0,1,2}{
-         \pgfmathtruncatemacro{\slab}{\r*3+\i+1}
-         \ifnum\slab=2 \tikzset{c/.style=celledited}\else
-         \ifnum\slab=6 \tikzset{c/.style=celledited}\else
-           \tikzset{c/.style=cellplain}\fi\fi
-         \node[c] (curcell\slab) at ({1.62+\i*0.46},{\j*0.46-0.46}) {S\slab};}}
-     % + drawn as path strokes anchored on node coordinates (a text node here
-     % drifts off the true midpoint)
-     \coordinate (plusmid) at ($(mc.east)!0.5!(curcell4.west)$);
-     \draw[black!55, line width=1.1pt, line cap=round]
-       ($(plusmid)+(-0.12,0)$) -- ($(plusmid)+(0.12,0)$);
-     \draw[black!55, line width=1.1pt, line cap=round]
-       ($(plusmid)+(0,-0.12)$) -- ($(plusmid)+(0,0.12)$);
-     \node[cellplain] (curcell10) at ({1.62+1*0.46},{-1*0.46-0.46}) {S10};
-     \node[anchor=north] (eslab) at ([yshift=-4.5pt]curcell10.south) {Editable Surfaces};
-     \node[anchor=north, font=\sffamily\scriptsize, text=black!55] at ([yshift=-1pt]eslab.south) {green: prev. edited};
-   \end{tikzpicture}};
+% ---- 3. screening tournament ----
+\begin{scope}[glyph, shift={(scr.center)}, xshift=0.15cm]
+  \pic at (-2.7,0.1) {subsetcards};
+  \node[glab] at (-2.7,-0.65) {$\mathrm{H}_t$, $C_1..C_k$ on small\\ subset $V_s$, $v_s$ attempt};
+  \draw[garrow] (-1.95,0.1) -- (-1.25,0.1);
+  % candidates ranked by metric change vs. the incumbent on V_s
+  \draw[black!45, line width=0.5pt] (0.1,-0.45) -- (0.1,0.65);
+  \node[rankbar, minimum width=1.05cm, fill=editgreen] at (0.1,0.475) {};
+  \node[rankbar, minimum width=0.7cm, fill=black!35] at (0.1,0.225) {};
+  \node[rankbar, minimum width=0.35cm, fill=black!35] at (0.1,-0.025) {};
+  \node[rankbar, minimum width=0.5cm, fill=rejred!70, anchor=east] at (0.1,-0.275) {};
+  \foreach \y/\c in {0.475/C_3,0.225/C_1,-0.025/C_4,-0.275/C_2}{
+    \node[font=\sffamily\scriptsize, anchor=east] at (-0.5,\y) {$\c$};}
+  \node[glab] at (0.25,-0.65) {rank by $\Delta$\\ (ranking only)};
+  \draw[garrow] (1.5,0.1) -- (2.15,0.1);
+  \node[circle, fill=editgreen, text=white, inner sep=0pt, minimum size=0.75cm,
+    font=\sffamily\small] at (2.75,0.1) {$C^\star$};
+  \node[glab] at (2.75,-0.65) {top-ranked\\ advances};
+\end{scope}
 
-\node[harnessbox, fill=editfill, anchor=west] (new) at ([xshift=10mm]sidemid -| prop.east)
-  {{\cardhd Updated RLM Harness $\mathrm{H}_{t+1}$~\tikz[baseline=-2pt, scale=0.8,
-     sharp corners]{% sharp corners: see the current-harness title note
-     \fill[inkcol] (0,0.22) circle (0.11);
-     \fill[inkcol] (-0.2,-0.18) arc (180:0:0.2) -- cycle;}}\\[4pt]
-   \begin{tikzpicture}[glyphrow]
-     \node[rounded corners=2pt, draw=fixgrey, dashed, line width=0.7pt, fill=white,
-       minimum width=1.06cm, minimum height=1.0cm, align=center] (mcn) at (0,0) {fixed\\ model};
-     \path (mcn.north east) pic[scale=1.3] {lockbadge};
-     \foreach \j [count=\r from 0] in {2,1,0}{
-       \foreach \i in {0,1,2}{
-         \pgfmathtruncatemacro{\slab}{\r*3+\i+1}
-         \ifnum\slab=2 \tikzset{c/.style=celledited}\else
-         \ifnum\slab=4 \tikzset{c/.style=cellnew}\else
-         \ifnum\slab=6 \tikzset{c/.style=celledited}\else
-           \tikzset{c/.style=cellplain}\fi\fi\fi
-         \node[c] (newcell\slab) at ({1.62+\i*0.46},{\j*0.46-0.46}) {S\slab};}}
-     \coordinate (plusmidn) at ($(mcn.east)!0.5!(newcell4.west)$);
-     \draw[black!55, line width=1.1pt, line cap=round]
-       ($(plusmidn)+(-0.12,0)$) -- ($(plusmidn)+(0.12,0)$);
-     \draw[black!55, line width=1.1pt, line cap=round]
-       ($(plusmidn)+(0,-0.12)$) -- ($(plusmidn)+(0,0.12)$);
-     \node[cellplain] (newcell10) at ({1.62+1*0.46},{-1*0.46-0.46}) {S10};
-   \end{tikzpicture}\\[4pt]
-   {\cardsb $\mathrm{H}_t$ plus the winner's single edit (\sid{S4})}};
+% ---- 4. full validation and promotion ----
+\begin{scope}[glyph, shift={(val.center)}, xshift=0.35cm]
+  \pic at (-2.6,0.1) {splitcheck};
+  \node[glab] at (-2.6,-0.65) {$C^\star$ vs.\ $\mathrm{H}_t$\\ on all of $V$,\\ $v$ attempts};
+  \draw[garrow] (-1.95,0.1) -- (-1.3,0.1);
+  % per-length F1 deltas against their veto lines -tau_l
+  \draw[black!45, line width=0.5pt] (-1.0,0.1) -- (0.9,0.1);
+  \node[dbar, minimum height=0.32cm, fill=editgreen, anchor=south] at (-0.6,0.1) {};
+  \node[dbar, minimum height=0.14cm, fill=rejred!70, anchor=north] at (-0.05,0.1) {};
+  \node[dbar, minimum height=0.48cm, fill=editgreen, anchor=south] at (0.5,0.1) {};
+  \foreach \x/\t in {-0.6/0.38,-0.05/0.42,0.5/0.55}{
+    \draw[rejred, densely dashed, line width=0.6pt] (\x-0.2,0.1-\t) -- (\x+0.2,0.1-\t);}
+  \foreach \x/\l in {-0.6/8K,-0.05/16K,0.5/32K}{
+    \node[font=\sffamily\scriptsize, text=black!55, anchor=south] at (\x,0.65) {\l};}
+  \node[glab] at (-0.05,-0.65) {$\Delta_\ell\ge-\tau_\ell$ at every\\ length, macro $\ge\tau_{\mathrm{imp}}$};
+  \draw[garrow] (1.2,0.1) -- (1.85,0.1);
+  \pic at (2.3,0.1) {acceptreject};
+  \node[glab] at (2.3,-0.65) {promote /\\ reject};
+\end{scope}
 
 % ================= loop arrows =================
-% current harness up into weakness mining
-\draw[flow] (cur.north) |- node[flowlab, pos=0.72, above]{run on tasks} (mine.west);
-% mining -> proposal -> screening -> validation (main path, left of centre)
-\draw[flow] ([xshift=-14mm]mine.south) -- node[flowlab, left=1mm]{failure patterns} ([xshift=-14mm]prop.north);
-\draw[flow] ([xshift=-14mm]prop.south) -- node[flowlab, left=1mm, align=right]{preflight-admitted\\ candidates} ([xshift=-14mm]scr.north);
-\draw[flow] ([xshift=-14mm]scr.south) -- node[flowlab, left=1mm]{winner $C^\star$ only} ([xshift=-14mm]val.north);
-% fallback 1: every screened candidate rejected -> re-attribute the same mining
-% runs once and propose a fresh pool
-\draw[flow, dashed, scrhd] ([xshift=14mm]scr.north) -- node[flowlab, text=scrhd, right=1mm, align=left]{all screen-rejected:\\ re-attribute once} ([xshift=14mm]prop.south);
-% fallback 2: rejected winner with a conditional-F1 gain -> one repair generation
-\draw[flow, dashed, valhd] ([xshift=-10mm]val.south) -- ++(0,-6mm) -| node[flowlab, text=valhd, pos=0.25, below, align=center]{rejected but conditional F1 gain: mine $C^\star$, repair once, re-validate vs.\ $\mathrm{H}_t$} ([xshift=10mm]val.south);
-% rejected: back to the same harness
-\draw[flow, rejred] (val.west) -| node[flowlab, text=rejred, pos=0.25, below, align=center]{reject --- keep $\mathrm{H}_t$,\\ retire other candidates} (cur.south);
-% promotion adopts the measured single-edit winner
-\draw[flow, editgreen] (val.east) -| node[flowlab, text=editgreen, pos=0.25, below]{promote $C^\star$} (new.south);
-% updated harness starts the next round
-\draw[flow, dashed] (new.north) -- ++(0,12.5mm) node[flowlab, above=0.5mm, align=center]{next round\\ ($\mathrm{H}_{t+1}$ becomes current)};
+\draw[flow] (cur.east) -- node[flowlab, above]{run on tasks} (mine.west);
+\draw[flow] (mine.east) -- node[flowlab, above]{failure patterns} (prop.west);
+\draw[flow] ([xshift=-10mm]prop.south) -- node[flowlab, left=1mm, align=right]{preflight-admitted\\ candidates} ([xshift=-10mm]scr.north);
+\draw[flow] (scr.west) -- node[flowlab, above]{winner $C^\star$ only} (val.east);
+\draw[flow, editgreen] (val.west) -- node[flowlab, text=editgreen, above]{promote $C^\star$} (new.east);
+% fallback: every screened candidate rejected -> re-attribute once
+\draw[flow, dashed, scrhd] ([xshift=10mm]scr.north) -- node[flowlab, text=scrhd, right=1mm, align=left]{all screen-rejected:\\ re-attribute once} ([xshift=10mm]prop.south);
+% rejected: keep H_t. Routed below row 2 and up the far left into cur.
+\draw[flow, rejred] (val.south) |- (-4.1,-9.3) |- (cur.west);
+\node[flowlab, text=rejred, below=1mm] at (3.0,-9.3) {reject: keep $\mathrm{H}_t$, retire other candidates};
+% promoted harness becomes next round's current harness
+\draw[flow, dashed] (new.north) -- node[flowlab, right=1mm, align=left]{next round:\\ $\mathrm{H}_{t+1}$ becomes current} (cur.south);
 
 \end{tikzpicture}}
-\caption{One \sh{} round. Final-answer outcomes and selected execution operations
+\caption{
+One \sh{} round. Final-answer outcomes and selected execution operations
 support model-inferred diagnoses. The proposer returns up to $k$ candidates, each
 a separate harness with one edited surface; candidates are never merged. A
 screening tournament runs the incumbent and every candidate on a small subset
@@ -305,9 +281,10 @@ regression veto $\tau_\ell$, a macro-F1 improvement threshold, and the
 wrong-format failure veto. Cost is recorded for the later audit but is not an
 enforced gate in the reported run.
 Dashed paths are bounded fallbacks: one re-attribution of the same mining runs
-when every screened candidate is rejected, and one repair generation when a
-rejected winner improves F1 on runs with a measurable answer. Validation traces
-are never mined. Side grids illustrate previously edited surfaces and one promoted
-edit. Weights and verifier stay fixed.}
+when every screened candidate is rejected. 
+% Validation traces
+% are never mined. Side grids illustrate previously edited surfaces and one promoted
+% edit. Weights and verifier stay fixed.
+}
 \label{fig:sh-loop}
 \end{figure*}
