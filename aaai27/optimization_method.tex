@@ -2,21 +2,29 @@
 \section{Preliminaries and Self-Harness Optimization}
 \label{sec:method}
 
-An \rlm{} drives a persistent Python REPL to inspect an input, issue model calls,
-and assemble an answer~\citep{zhang2025rlm}. The input is initially stored in
-\texttt{context}; code can expose selected content through printed output. The
-ordinary submission path sets \texttt{answer["content"]} and
-\texttt{answer["ready"]}. Model weights, experiment-owned resource caps, and
-the environment verifier remain fixed during optimization.
+An \rlm{} answers a query through a persistent Python REPL
+\citep{zhang2025rlm}. On each turn, the model writes and executes code, observes
+the resulting output, and may issue ordinary or recursive model calls over
+selected parts of the input. Intermediate results remain available as REPL
+variables, and the model submits its final answer through a designated answer
+object. We call this sequence the \emph{RLM turn loop}. Throughout optimization,
+the model weights, execution environment, experiment-owned resource limits, and
+task verifier remain fixed; only the harness governing this loop is edited.
 
-Following \citet{zhang2026selfharness}, we expose ten editable harness surfaces:
-five instruction fields, runtime policy, execution-output formatting, REPL
-helpers, answer middleware, and a skill library. Each surface corresponds to a
-declared field or group of fields. Human-authored capability descriptions and
-mechanism-to-surface routes constrain the search. Optimization starts from the
-sparse \hzero{}; the hand-authored \hzerostar{} serves as a
-reference harness rather than as a seed. Exact prompts and frozen identities
-appear in Supplement Appendices~A and~J.
+Following \citet{zhang2026selfharness}, we represent the harness as ten editable
+surfaces corresponding to distinct control points in the turn loop: five
+instruction fields, runtime policy, execution-output formatting, REPL helpers,
+answer middleware, and a skill library. Each candidate changes exactly one
+surface, making its behavioral change attributable to a specific part of the
+harness. Human-authored capability descriptions and mechanism-to-surface routes
+delimit the search space, while candidate edits are generated from
+verifier-grounded execution failures rather than a predefined catalogue of
+task-specific fixes.
+
+Optimization begins from the sparse \hzero{}. The hand-authored \hzerostar{} is
+never used as a seed or exposed to the optimizer; it serves only as a frozen
+evaluation reference. Exact initial prompts, surface definitions, and frozen
+artifact identities appear in Supplement Appendices~A and~F.
 
 \paragraph{Notation.}
 Throughout the paper, $\mathcal{M}$ is the fixed language model, $H_{r-1}$ is
@@ -88,10 +96,9 @@ $C_r^\star$ is promoted when
 \tfrac{1}{|\mathcal{L}|}\textstyle\sum_{\ell}\Delta_{r,\ell}\geq\tau_{\mathrm{imp}},
 \label{eq:promotion-main}
 \end{equation}
-and it does not increase \texttt{wrong\_format} terminal failures. Resource
-statistics and a nominal cost band are recorded, but the cost band was not an
-enforced promotion constraint in the reported OOLONG run. 
-\SC{Does the "cost band" refers to the fact we initially had an offeset / floor on improvement for approval of a proposal but got rid of it? If so, clarify.}
+and it does not increase \texttt{wrong\_format} terminal failures. Provider
+cost is recorded for the frozen multi-metric audit but does not participate in
+the executed promotion decision.
 The per-stratum
 margins $\tau_\ell$ are calibrated to the
 harness's own evaluation noise; any one stratum can veto a candidate whose
@@ -110,8 +117,9 @@ without promotion, then freezes the final incumbent for separate evaluation.
 
 \paragraph{Relation to the proposed algorithm.}
 This loop targets the self-harnessing idea in \citet{zhang2026selfharness}, not
-a literal reproduction of its reference implementation. A direct source
-comparison identified four deliberate departures \SC{Weird to say it like that given we are the ones who do the departures. We don't do code forensics on our own decisions!}: candidates are screened
+a literal reproduction of its reference implementation. We deliberately
+modify the proposed procedure in four ways to support attributable RLM-harness
+optimization: candidates are screened
 independently and only the top-ranked one is validated, rather than
 additionally merging the accepted subset into one harness; every candidate
 changes exactly one surface, rather than one edit coupling several functions
@@ -121,7 +129,8 @@ stratum to clear a noise-calibrated margin rather than a coarser two-split
 non-decline rule. 
 % One gap from the proposed design is not closed here:
 % promotion uses only the held-out split, with no held-in regression check. The
-Supplement Appendix~C details these departures.
+Supplement Appendix~C details these design choices and documents the pinned
+public implementation used to verify the differences.
 
 \begin{algorithm*}[t]
 \caption{Executed SH-RLM optimization and promotion procedure}

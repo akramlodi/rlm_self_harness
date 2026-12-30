@@ -1,0 +1,479 @@
+%% =====================================================================
+%% Self-Harnessing Recursive Language Models — AAAI 2027 version
+%% Camera-ready: merges the main submission (aaai2027_paper.tex) with the
+%% supplementary material (aaai2027_supplementary_appendix.tex) into one
+%% self-contained document, and replaces the anonymous author block with
+%% the final author/affiliation list.
+%% =====================================================================
+%% The block marked "DO NOT CHANGE" must match the preamble of
+%% AnonymousSubmission2027.tex in your AuthorKit exactly. If anything
+%% differs (e.g. the \pdfinfo TemplateVersion), copy it from there.
+%% =====================================================================
+
+\documentclass[letterpaper]{article} % DO NOT CHANGE THIS
+\usepackage{aaai2027}  % Camera-ready: no "submission" option, so author
+% names/affiliations are shown and the standard AAAI copyright notice is
+% inserted automatically (it cannot be disabled in this mode).
+% times/helvet/courier are NOT loaded here: aaai2027.sty already loads
+% newtxtext, helvet and courier, and forbids \usepackage{times}.
+\usepackage[hyphens]{url}  % DO NOT CHANGE THIS
+\usepackage{graphicx} % DO NOT CHANGE THIS
+\urlstyle{rm} % DO NOT CHANGE THIS
+\def\UrlFont{\rm}  % DO NOT CHANGE THIS
+\usepackage{natbib}  % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\usepackage{caption} % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\frenchspacing  % DO NOT CHANGE THIS
+\setlength{\pdfpagewidth}{8.5in} % DO NOT CHANGE THIS
+\setlength{\pdfpageheight}{11in} % DO NOT CHANGE THIS
+
+% Recommended by the template for listings
+\usepackage{newfloat}
+\usepackage{listings}
+\DeclareCaptionStyle{ruled}{labelfont=normalfont,labelsep=colon,strut=off} % DO NOT CHANGE THIS
+\DeclareFloatingEnvironment[fileext=loa,name=Algorithm,placement=tb]{algorithm}
+\lstset{%
+	basicstyle={\footnotesize\ttfamily},
+	numbers=left,numberstyle=\footnotesize,xleftmargin=2em,
+	aboveskip=0pt,belowskip=0pt,
+	showstringspaces=false,tabsize=2,breaklines=true}
+
+\pdfinfo{
+/TemplateVersion (2027.1)
+}
+
+% Main-text sections are unnumbered; \setcounter{secnumdepth}{2} is
+% switched on later, just before \appendix, so Appendix sections print as
+% "A", "B", ... and their subsections as "A.1", "B.1", etc.
+\setcounter{secnumdepth}{0}
+
+%% ---------------------------------------------------------------------
+%% Packages (only AAAI-allowed ones). Union of the main paper's and the
+%% supplementary material's package lists.
+%% Removed from the NeurIPS version: neurips_2026, natbib options,
+%% inputenc, fontenc (forbidden), microtype, hyperref (forbidden),
+%% duplicate booktabs/array, float-fraction overrides.
+%% ---------------------------------------------------------------------
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{tcolorbox} % bordered diff cards with a title bar (fig:final-surface-edits)
+\tcbuselibrary{skins,breakable}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,backgrounds,arrows.meta,calc,shadows,shapes.geometric,shapes.misc}
+\usepackage{cleveref} % works without hyperref
+\usepackage{xspace}
+\usepackage{placeins}
+\usepackage{seqsplit} % wraps long provenance hashes in the appendix
+
+% Author comments are disabled in the camera-ready build.
+\newcommand{\SC}[1]{}
+\newcommand{\JB}[1]{}
+
+% Convenience macros
+\newcommand{\rlm}{\textsc{RLM}\xspace}
+\newcommand{\rlms}{\textsc{RLM}s\xspace}
+\newcommand{\sh}{\textsc{Self-Harness}\xspace}
+\newcommand{\shrlm}{\textsc{SH-RLM}\xspace}
+\newcommand{\sid}[1]{\textbf{\texttt{#1}}}
+\newcommand{\hzero}{\ensuremath{\mathrm{H}_{0}}\xspace}
+\newcommand{\hzerostar}{\ensuremath{\mathrm{H}_{0}^{*}}\xspace}
+\newcommand{\hashid}[1]{\texttt{\seqsplit{#1}}}
+
+% ---- styling for the RLM edit-space figure (fig:surfaces) ----
+\definecolor{editgreen}{HTML}{2E7D5B}
+\definecolor{editfill}{HTML}{E7F5EE}
+\definecolor{branchgreen}{HTML}{8BC9A3}
+\definecolor{fixgrey}{HTML}{8A8F98}
+\definecolor{fixfill}{HTML}{F1F2F4}
+\definecolor{envtint}{HTML}{EAF1FB}
+\definecolor{subtint}{HTML}{FCF1E7}
+\definecolor{inkcol}{HTML}{2B2F36}
+\newcommand{\cardhd}{\bfseries}
+
+% ---- per-round colors for fig:final-surface-edits: each round's own
+% addition gets a unique background fill, shared by its diff rows and its
+% round-number badge in the card title (badge text stays black).
+\definecolor{r1fill}{HTML}{C7E6FE}
+\definecolor{r2fill}{HTML}{AEF0DE}
+\definecolor{r4fill}{HTML}{C9F0B8}
+\definecolor{r5fill}{HTML}{FFDCA8}
+\definecolor{r7fill}{HTML}{E3CCFB}
+\definecolor{r10fill}{HTML}{FFF0A0}
+\newcommand{\cardsb}{\normalfont\scriptsize\color{black!62}}
+\tikzset{
+  penbadge/.pic={
+    \fill[editgreen] (0,0) circle (0.095);
+    \draw[white, line width=0.55pt, line cap=round] (-0.045,-0.045) -- (0.03,0.03);
+    \fill[white] (-0.052,-0.052) circle (0.017);
+  },
+  lockbadge/.pic={
+    \fill[fixgrey] (0,0) circle (0.095);
+    \draw[white, line width=0.6pt] (-0.032,0.006) arc (180:0:0.032);
+    \fill[white, rounded corners=0.2pt] (-0.05,-0.05) rectangle (0.05,0.014);
+  },
+}
+
+% ---- code-listing style for the initial-harness figures ----
+\definecolor{lstbg}{HTML}{FAFAFB}
+\definecolor{lstframe}{HTML}{D5D8DD}
+\definecolor{lstkw}{HTML}{1052B8}
+\definecolor{lststr}{HTML}{B25A05}
+\definecolor{lstnum}{HTML}{9AA0A8}
+\definecolor{lstcom}{HTML}{6B7280}
+\lstdefinestyle{harness}{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{lstkw},
+  stringstyle=\color{lststr},
+  commentstyle=\color{lstcom},
+  deletekeywords={None,True,False},
+  emph={str,list,dict,int,tuple},
+  emphstyle=\color{lstkw},
+  numbers=left,
+  numberstyle=\ttfamily\scriptsize\color{lstnum},
+  numbersep=9pt,
+  backgroundcolor=\color{lstbg},
+  frame=single,
+  rulecolor=\color{lstframe},
+  framesep=5pt,
+  breaklines=true,
+  breakindent=14pt,
+  breakautoindent=false,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=20pt,
+  xrightmargin=1pt,
+  aboveskip=2pt,
+  belowskip=2pt,
+}
+
+%% ---------------------------------------------------------------------
+\title{Self-Harness Optimization for Recursive Language Models\\
+under Multi-Metric Evaluation}
+% Student authors are listed alphabetically by family name; the mentor
+% (Coumes) is listed last, after the alphabetized student authors. Super-
+% scripts link each author to their affiliation(s) below, in the order the
+% authors appear.
+\author{
+    Jaloliddin Boymakhammadov\textsuperscript{\rm 1,\rm 2},
+    Eliaz Calvar\textsuperscript{\rm 3},
+    Mohammed Akram Khan Lodi\textsuperscript{\rm 4,\rm 5},
+    William Stanford\textsuperscript{\rm 6,\rm 7},
+    Simon Coumes\textsuperscript{\rm 8}
+}
+\affiliations{
+    \textsuperscript{\rm 1}École Polytechnique\\
+    \textsuperscript{\rm 2}Bocconi University\\
+    \textsuperscript{\rm 3}KU Leuven\\
+    \textsuperscript{\rm 4}B.S. Abdur Rahman Crescent Institute of Science \& Technology\\
+    \textsuperscript{\rm 5}University of Victoria\\
+    \textsuperscript{\rm 6}Algoverse AI Research\\
+    \textsuperscript{\rm 7}University of North Carolina at Chapel Hill\\
+    \textsuperscript{\rm 8}Télécom Paris
+}
+
+\begin{document}
+
+\maketitle
+\raggedbottom
+% ================================================================================================
+%-------------------------------------- Abstract -------------------------------------------------
+% ================================================================================================
+
+\begin{abstract}
+We introduce an RLM-specific extension of \sh{} that discovers structured harness edits from execution failures and selects them by quality under reliability constraints. We then audit the frozen result across quality, reliability, and efficiency. Over ten rounds on OOLONG-Pairs, adaptive validation F1 rises from .5729 to .8091 (+41\% relative) while token use, cost, and terminal failures fall. On a separate frozen OOLONG-Pairs test, the optimized harness improves over its sparse starting point, but its observed quality advantage over a strong hand-authored reference is inconclusive and requires substantially more tokens. Transfer results are mixed: quality and formatting reliability deteriorate on the unrelated OBLIQ-Bench Math task, whereas on unseen OOLONG-real transcripts, no clear quality difference is observed while efficiency and formatting reliability improve. Thus scalar-guided self-harnessing can discover useful but task-dependent trade-offs, and adaptive validation alone does not establish robust harness improvement.
+\end{abstract}
+
+% ================================================================================================
+%------------------------------------- Introduction ----------------------------------------------
+% ================================================================================================
+
+\section{Introduction}
+Frontier language models are bounded by a fixed context window, and quality can
+degrade well before that limit when inputs are longer or structurally different
+from those seen during training, commonly referred to as context
+rot~\citep{hong2025contextrot}. Recursive language models (\rlms) address this
+problem with inference-time computation: an \rlm{} stores a long input outside
+the model context, via the use of a persistent execution environment, decomposes the
+input, invokes fresh model calls over selected pieces, and aggregates their
+outputs~\citep{zhang2025rlm}. Shorter sub-calls help with input length, but do
+not guarantee that the selected content or decomposition is appropriate.
+
+Performance therefore depends on the harness governing recursion, execution,
+formatting, helpers, and answer extraction, not only on model weights. Poor
+policies can collapse into one sub-call, over-recurse, inflate cost, or
+terminate unreliably
+\citep{zhang2026harness,wang2026overthink,guha2026termination}. Fine-tuning can
+teach a model to operate within a fixed harness, while hand engineering can
+repair a particular model--task pair; both require new training or continued
+expert effort. A complementary approach is to let the model inspect its own
+execution evidence and edit the scaffold directly.
+
+We introduce an RLM-specific extension of
+\sh{}~\citep{zhang2026selfharness} that discovers structured harness edits from
+verifier-supported execution failures. Unlike the original coding-agent
+formulation, our procedure searches declared recursive-control surfaces,
+evaluates single-surface candidates independently, and promotes edits under
+length-stratified quality and formatting constraints.
+We therefore ask three questions:
+\emph{(1) can a frozen language model identify recurring failures in its own
+recursive behavior and convert them into useful targeted harness edits;
+(2) is the resulting harness competitive with hand-designed RLM references;
+and (3) do its gains survive multi-metric frozen evaluation at unseen
+lengths, an unseen task, and real-world data from the same benchmark family?}
+The last question deliberately tests beyond the
+optimization regime: search uses 8K, 16K, and 32K OOLONG-Pairs contexts, whereas
+the long-context audit uses nominal 262K inputs, about $8.2\times$ the longest
+optimization context; the cross-task audit applies the harness optimized for
+OOLONG-Pairs to the OBLIQ-Bench Math benchmark; and the synthetic-to-real
+audit applies it, without further optimization, to OOLONG-real, the
+real-transcript counterpart of the synthetic OOLONG split OOLONG-Pairs is
+built from.
+
+These questions also create a reproducibility problem. Candidate harnesses are
+selected through repeated access to held-out validation data, stochastic model
+calls make small deltas unstable, and a single score can conceal regressions in
+efficiency or reliability. A saved ``best'' harness is therefore not sufficient
+evidence of improvement. We preserve every candidate and attempt, disclose an
+adaptive threshold intervention, freeze all compared harnesses, and separately
+audit quality, tokens, provider cost, terminal failures, stochastic
+instability, length shift, and cross-task transfer.
+
+The ten-round loop greatly improves the harness's adaptive validation score,
+but the frozen final harness is not a clear improvement over a
+pinned upstream prompt. It improves observed F1 and failures while consuming
+substantially more tokens, and its F1 interval relative to that reference
+crosses zero on the available 48-task test. A task-specific algorithm remains much stronger,
+and cross-task transfer is negative.
+
+
+
+% ================================================================================================
+%----------------------------------- Related Work ------------------------------------------------
+% ================================================================================================
+
+\section{Related Work}
+
+\paragraph{RLM harness optimization.}
+RLM behavior depends substantially on its surrounding harness. Prime Agent
+extends RLMs with a persistent environment and a Continual Harness that
+maintains state across trajectories~\citep{karten2026primeagent}. Other work
+directly optimizes harness behavior: Agentic Harness Engineering and
+Self-Harness use execution traces, editable components, and outcome-based
+validation to improve coding-agent harnesses
+\citep{lin2026agenticharness,zhang2026selfharness}. Harness-R1 instead trains
+a dedicated harness engineer, while HarnessForge and HarnessX jointly adapt
+harnesses and model policies
+\citep{shao2026harnessr1,chen2026harnessforge,chen2026harnessx}. We extend
+trace-guided harness optimization to RLMs, where recursion, sub-call
+decomposition, execution instructions, and answer extraction are themselves
+editable control decisions. Unlike methods that update model weights or use
+an auxiliary trained engineer, our proposer and executor use the same frozen
+model.
+
+\paragraph{Evaluating evolved harnesses.}
+Iterative harness optimization introduces a selection problem because successive
+candidates receive repeated task feedback. Rethinking the Evaluation of Harness
+Evolution consequently argues for comparisons under matched inference and
+feedback budgets~\citep{wang2026rethinkeval}. Recursive Harness
+Self-Improvement evaluates each revision against its predecessor on the tasks
+being tuned~\citep{lee2026rhi}. We study a complementary setting: after
+optimization, we freeze the selected harness and compare it with fixed
+references on separate test instances, longer contexts, a shifted real-data
+distribution, and an unrelated task. Disentangling Harness Evolution further
+distinguishes a model's ability to propose useful harness updates from its
+ability to benefit from them~\citep{lin2026disentangling}; because our frozen
+model serves as both proposer and executor, our study does not separate these
+capabilities.
+
+\paragraph{Harness adaptation versus weight adaptation.}
+Concurrent work argues that well-designed RLM harnesses support compositional
+generalization by producing locally in-distribution subproblems, and demonstrates
+length and domain transfer after training model weights inside a fixed
+harness~\citep{zhang2026compositional}. That work evaluates OOLONG-Real and
+OBLIQ-Bench Math, which we also use as transfer tests, but the adaptation axes
+are different: it holds the harness fixed and updates the model, whereas we
+hold the model fixed and optimize the harness. Our experiments therefore test
+whether harness-only adaptation transfers without corresponding weight
+updates. The two approaches are complementary, and jointly adapting harness
+structure and model capabilities is a natural direction for future work.
+
+\section{Contributions}
+
+Our work makes the following contributions:
+
+\begin{itemize}
+    \item \textbf{RLM-specific self-harness optimization.}
+    We extend \sh{} to recursive language models with structured harness edits
+    discovered from verifier-supported execution failures and selected under
+    length-stratified quality and formatting constraints.
+
+    \item \textbf{A multi-metric study of generalization.}
+    We freeze the optimized harness and evaluate quality, reliability, and
+    efficiency across longer inputs, an unrelated task, and real transcripts
+    from the same benchmark family.
+
+    \item \textbf{A reproducible self-harnessing study.}
+    We expose ten declared RLM harness surfaces and save every candidate and
+    evaluation attempt.
+\end{itemize}
+
+% Paths are prefixed with aaai27/ because Overleaf compiles from the project
+% root, where the NeurIPS files with the same names live.
+% (\textwidth -> \linewidth, or figure -> figure* for full-width).
+\input{aaai27/optimization_method.tex}
+\input{aaai27/experiment_protocol.tex}
+\input{aaai27/results.tex}
+\section{Limitations}
+\label{sec:limitations}
+The 48-task length test yields only 16 independent tasks per stratum, and its
+confidence intervals remain wide. Each task uses a distinct record collection,
+so no collection is shared across frozen-test tasks. Nothing tests whether the
+results would hold for a model family other than the DeepSeek model used here.
+Larger frozen tests with multiple optimizer seeds, different benchmarks, and
+other models are therefore important next steps.
+
+\section{Discussion and Future Work}
+
+The study supports two distinct conclusions. First, the verifier-grounded
+optimizer discovers a harness with much better adaptive validation behavior and
+fewer formatting failures. Second, search success does not make the final
+harness unconditionally better. Frozen evaluation identifies a
+quality--efficiency frontier, inconclusive
+quality differences between generic harnesses, a decisive advantage for a
+task-specific algorithm, negative transfer to a different task, and a third,
+distinct outcome on real-world data from the same benchmark family: quality
+differences remain inconclusive rather than turning negative, while the
+efficiency and format-robustness gains persist.
+
+Future work should test multi-environment optimization in which proposal rounds
+sample tasks from several datasets. This would reduce the optimizer's ability
+to specialize every edit to one task family and directly test whether the
+self-improvement procedure can discover more transferable control policies.
+
+% AAAI sets the bibliography style itself (aaai2027.bst) — no \bibliographystyle.
+% References come before the appendix; the appendix then starts on its own
+% fresh page below.
+\bibliography{aaai27/references}
+
+\clearpage
+% ================================================================================================
+%--------------------------------------- Appendix -------------------------------------------------
+% ================================================================================================
+% Appendix figures/tables restart their own counters with an "S" prefix
+% (Table S1, Figure S1, ...), independent of the main-text numbering above.
+\setcounter{figure}{0}
+\setcounter{table}{0}
+\setcounter{algorithm}{0}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thealgorithm}{S\arabic{algorithm}}
+
+\section*{Appendix}
+
+\noindent The appendices below give implementation specifications, the full
+surface definitions, the fork's departures from the proposed Self-Harness
+algorithm, experimental protocol and provenance, measurement and
+saved-observation contracts, a direct five-round OBLIQ-Bench Math optimization
+attempt, and the reproducibility record.
+
+\paragraph{Roadmap.}
+Appendices A--C specify the runtime, edit surfaces, departures from the proposed
+algorithm, and the non-duplicative implementation details needed to interpret
+the executed loop. Appendix D records experimental protocol, saved contracts,
+and provenance. Appendix E reports the direct OBLIQ-Bench Math optimization
+attempt, and Appendix F records frozen specifications, provenance identities,
+and aggregation rules without relying on a separate artifact submission.
+
+\appendix
+\setcounter{secnumdepth}{2}
+\input{aaai27/optimization_appendix.tex}
+
+\section{Direct OBLIQ-Bench Math Optimization (Five Rounds)}
+\label{sec:obliq-five-round}
+
+The main paper's Cross-Task Transfer result (Table~5) evaluates \emph{frozen}
+harnesses -- \hzero{}, \hzerostar{}, and the OOLONG-Pairs round-10 incumbent
+-- on OBLIQ-Bench Math with no OBLIQ-specific optimization. Separately, we ran
+the loop directly on OBLIQ-Bench Math: same \hzero{} seed
+(content hash
+\hashid{bbfdbcfdecc406b532bb59e26b75ec6cbc3379e01a0b813e47c92199be62cd07},
+identical to the OOLONG-Pairs run's round-1
+baseline) and the same DeepSeek-V4-Flash backbone, blending pool sizes 200,
+500, and 1000 (8 held-in, 8 held-out instances per pool size), with $m{=}2$
+mining and $v{=}3$ validation attempts, candidate ceiling $k{=}4$, round
+ceiling $T{=}10$, and patience $p{=}5$. Every one of the five rounds'
+top-ranked candidate was rejected, so the run stopped on patience (five
+consecutive rejections) well short of the round ceiling, and the frozen
+result is \hzero{} itself -- no promoted edit exists for OBLIQ-Bench Math
+under this configuration. \hzero{}'s own held-out macro NDCG@10 here is
+.3845 (6/72 exact passes), measured on the same 24 held-out instances
+(72 runs, three attempts each) used as each round's baseline.
+This .3845 validation value is not comparable to the .0850 full-corpus transfer
+score in the main paper: optimization ranks within restricted 200/500/1000
+document pools on a different split, whereas transfer evaluation ranks over the
+frozen 3,507-document corpus. The two evaluations therefore differ in candidate
+set size, query split, and purpose.
+The direct run's configuration identity is
+\hashid{08ed4c9eab18db5846da79f4594dda7453ff75ec315b07ba4e78187726c4d2d1},
+and the SHA-256 of its split manifest is
+\hashid{32f2568ca980de1af0fa2fd35ece240a22ebb916cc6c1d6d56813ff560e3aa89}.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}clrl@{}}
+\toprule
+R & Surface changed & $\Delta$NDCG@10 & Decision \\
+\midrule
+1 & \sid{S2} decomposition      & $-$.0635 & Rej.: below $\tau_{\mathrm{imp}}$ \\
+2 & \sid{S4} verification       & $-$.1027 & Rej.: below $\tau_{\mathrm{imp}}$ \\
+3 & \sid{S3} execution          & $-$.0998 & Rej.: below $\tau_{\mathrm{imp}}$ \\
+4 & \sid{S9} answer middleware  & $-$.0420 & Rej.: below $\tau_{\mathrm{imp}}$ \\
+5 & \sid{S1} REPL contract      & $-$.0963 & Rej.: below $\tau_{\mathrm{imp}}$,\\
+  & & & \quad cost band \\
+\bottomrule
+\end{tabular}
+\caption{All five rounds of the direct OBLIQ-Bench Math run, against
+$\tau_{\mathrm{imp}}{=}0.01$. $\Delta$NDCG@10 is the top-ranked candidate's
+heldout macro delta against \hzero{} (72 runs). The surface actually changed
+is read from each round's materialized harness, not the proposer's own
+self-reported surface label, which disagreed with the materialized edit in
+two of five rounds (rounds 2 and 5).}
+\label{tab:obliq-five-round}
+\end{table}
+
+Every round's edit targeted a real, cited failure mode -- round 1 replaced
+free-form context probing with a forced parse-every-block loop; round 2 and
+round 4 both added explicit \texttt{RANKED:\ [...]} format enforcement (S4
+pre-submission and S9 post-hoc, respectively); round 3 forced systematic
+accumulation and coverage verification across sub-calls; round 5 told the
+root to prefer \texttt{rlm\_query} over \texttt{llm\_query} when selecting
+from many candidates. None improved held-out NDCG@10, and the two edits
+aimed specifically at \texttt{wrong\_format} failures did not even reduce
+that cause: \hzero{}'s baseline has 6/72 \texttt{wrong\_format} runs, against
+8/72 for round 2's candidate and 7/72 for round 4's. Round 5's edit also
+raised mean cost by 208\% (11/72 runs resource-terminated), failing the
+validation cost band independently of its quality regression. One possible
+reading is that OBLIQ-Bench Math's failure modes are not well addressed by
+any single-surface edit under this proposer and margin configuration; this
+run does not establish that no edit could help, only that the five actually
+proposed and admitted top-ranked candidates did not.
+
+\input{aaai27/reproducibility_appendix.tex}
+
+% Full-width source listings are placed as end matter so they don't disrupt
+% the earlier float queue. Cross-references and numbering are unchanged.
+\input{aaai27/figures/Figure_1}
+\input{aaai27/figures/Figure_A1}
+\input{aaai27/figures/Figure_A2}
+\input{aaai27/figures/Figure_A3}
+\input{aaai27/figures/Figure_A4}
+
+% Reproducibility checklist: if ReproducibilityChecklist.tex has its own
+% \documentclass, compile and submit it separately instead of \input-ing it.
+% \input{ReproducibilityChecklist.tex}
+
+\end{document}

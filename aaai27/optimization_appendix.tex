@@ -136,9 +136,10 @@ raised the library default \texttt{max\_iterations} from 30 to 45.
 
 This implementation targets the self-harnessing idea in
 \citet{zhang2026selfharness}, not a literal reproduction of its reference
-implementation. A direct source comparison against that paper's public code
-(commit \texttt{2720dbb3}, reviewed 2026-10-04) identified deliberate
-departures, summarized in Table~\ref{tab:framework-diff} and detailed below.
+implementation. We deliberately modify the proposed procedure to support
+attributable RLM-harness optimization. We verified these implementation
+differences against that paper's public code (commit \texttt{2720dbb3},
+reviewed 2026-10-04); Table~\ref{tab:framework-diff} summarizes them.
 The main paper's Self-Harness Optimization section and its round-diagram figure describe
 the resulting loop directly, without re-deriving it from the original paper's
 algorithm.
@@ -150,10 +151,10 @@ algorithm.
 \toprule
 Dimension & Proposed design (\citet{zhang2026selfharness}, public code) & This implementation \\
 \midrule
-Diagnosis & Failed traces normalized into stages; the diagnosing LLM supplies its own terminal cause, mechanism, criticality, and recovery status, in free text. & Verifier owns pass/fail and outcome category; diagnosis is restricted to a closed, predefined mechanism/causal-status vocabulary with explicit uncertainty (Mining, Diagnosis, and Evidence Selection, below). \\
-Candidate composition & Each admitted candidate is evaluated individually, and the accepted subset is additionally merged into one harness and evaluated again. & Each admitted edit is a complete harness differing from the incumbent on one surface; candidates are screened and ranked, and only the top-ranked one is validated. Candidates are never merged, in this round or across rounds (Self-Harness Optimization section). \\
-Edit granularity & One hook alias can change several underlying functions at once, coupling a capability and the instruction that invokes it. & Exactly one surface changes per candidate; the same pattern may be attacked on several surfaces, but only as separate candidates on an exact (pattern, surface) pair (Proposal, Materialization, and History, below). \\
-Acceptance rule & Neither split's (train, heldout) aggregate pass rate may fall, and at least one must rise. & A per-stratum margin calibrated from the incumbent's own evaluation noise must hold at every input-size stratum, and the macro-mean improvement must separately clear a threshold (Equation~\ref{eq:promotion}); any one stratum can veto a macro improvement. \\
+Diagnosis & Failed traces normalized into stages; the diagnosing LLM supplies its own terminal cause, mechanism, criticality, and recovery status, in free text. & Verifier owns pass/fail and outcome category; diagnosis is restricted to a closed, predefined mechanism/causal-status vocabulary with explicit uncertainty (Section~\ref{app:implementation-details}). \\
+Candidate composition & Each admitted candidate is evaluated individually, and the accepted subset is additionally merged into one harness and evaluated again. & Each admitted edit is a complete harness differing from the incumbent on one surface; candidates are screened and ranked, and only the top-ranked one is validated. Candidates are never merged, in this round or across rounds (main paper, Self-Harness Optimization). \\
+Edit granularity & One hook alias can change several underlying functions at once, coupling a capability and the instruction that invokes it. & Exactly one surface changes per candidate; the same pattern may be attacked on several surfaces, but only as separate candidates on an exact (pattern, surface) pair (Section~\ref{app:implementation-details}). \\
+Acceptance rule & Neither split's (train, heldout) aggregate pass rate may fall, and at least one must rise. & A per-stratum margin calibrated from the incumbent's own evaluation noise must hold at every input-size stratum, and the macro-mean improvement must separately clear the main paper's promotion threshold; any one stratum can veto a macro improvement. \\
 \bottomrule
 \end{tabularx}
 \caption{Deliberate departures from the proposed algorithm, identified by
@@ -191,8 +192,8 @@ that calls it.
 
 \paragraph{Verifier-grounded, closed-vocabulary diagnosis.}
 Fixing the verifier as the sole authority on pass/fail, and routing every
-diagnosis through a closed mechanism/causal-status vocabulary
-(Table~\ref{tab:routes}), avoids synonym fragmentation across differently
+diagnosis through a closed mechanism/causal-status vocabulary and human-defined
+many-to-many surface routes avoids synonym fragmentation across differently
 worded LLM diagnoses of the same failure. The tradeoff is that a genuinely
 novel failure mechanism the vocabulary does not anticipate is routed to
 \texttt{Other} rather than named.
@@ -206,14 +207,73 @@ individually clear a margin calibrated to the incumbent's own measurement
 noise, so a candidate cannot buy a macro-mean improvement with a regression
 concentrated in one stratum.
 
+\paragraph{Why $\tau_{\mathrm{imp}}$ was revised mid-run.}
+$\tau_{\mathrm{imp}}$ was revised from $0$ to $.01$ after round 6, as shown
+in the main paper's optimization-trajectory figure: that round's promoted candidate
+cleared the then-current flat bar by only $+.0045$ macro F1, a margin our own
+noise-floor recalibration (bootstrap-calibrated against round 6's real
+baseline) showed was within measurement noise rather than a reliable signal.
+Round 6 was re-scored and rejected under the revised threshold before
+continuing, which is why the main paper's trajectory shows it as
+a rejection rather than the promotion it was initially recorded as. We note
+that $.01$ itself remains below the fully recalibrated noise floor
+($\sim$.08--.18, varying by round) -- a deliberate, disclosed, pragmatic
+choice made to stop accepting changes the recalibration work had just shown
+were likely noise, not a claim that $.01$ is itself statistically justified.
+
+\paragraph{Round 10's remeasured baseline illustrates the same noise floor.}
+Round 10's incumbent, $H_7$ (unchanged since round 7; same harness hash),
+was re-measured fresh rather than reused, because the reported run
+continues in a new output directory with no cached baseline to carry
+forward from the earlier rounds. Under OpenRouter's non-replay-identical
+completions (Supplement Appendix~F), this re-measurement of a byte-identical
+harness returned macro F1 $.7963$ versus round 7's originally stored
+$.8505$ -- a $.0542$ swing on the exact same harness, larger than every
+promotion margin in the reported trajectory except round 1's. Round 10's own
+$+.0128$ margin and promotion decision are relative to this fresh,
+lower reading, not the historical $.8505$ peak; the final reported \shrlm{}
+F1 of $.8091$ is consequently lower than round 7's own validation score
+despite never being rejected in between. We surface this because it is
+itself concrete evidence for the measurement-noise argument motivating the
+$\tau_{\mathrm{imp}}$ revision above: a single harness, unchanged, can swing
+by more than the margin that just decided a promotion.
+
 \paragraph{Known gap: no held-in regression check.}
 The proposed design validates the accepted candidate on both the held-in
 (train) and heldout splits. This implementation's promotion rule
-(Equation~\ref{eq:promotion}) uses only heldout; held-in tasks are mined for
+uses only heldout; held-in tasks are mined for
 failures but never scored for promotion. A specific regression on the mining
 split that heldout happens not to exercise would not block promotion. This
 is an acknowledged limitation, not a considered design choice like the three
-departures above, and remains unresolved in the reported run.
+design departures above, and remains unresolved in the reported run.
+
+\subsection{Executed Implementation Details}
+\label{app:implementation-details}
+
+Final-answer verification supplies the authoritative outcome category.
+Eligible failed runs are then diagnosed by the fixed-model attributor using a
+predefined mechanism and causal-status vocabulary, explicit uncertainty, and
+references to recorded trace operations. The host checks schema, vocabulary,
+field bounds, and resolvable references; it does not certify that the model's
+causal explanation is true. Human-defined many-to-many routes connect each
+mechanism to eligible harness surfaces.
+
+The proposer receives bounded operation-level evidence, the incumbent
+surfaces, runtime capabilities, and a compact history of attempted edits and
+measured outcomes. Each admitted edit is materialized as a complete harness
+that differs from the incumbent on exactly one surface; candidates are never
+merged. Preflight rejects malformed edits, interface violations, cap changes,
+serialization failures, and literal no-ops before task evaluation. These
+checks establish structural validity, not semantic novelty or correctness.
+
+If every candidate fails screening, the same mining executions may be
+re-attributed once without new task rollouts before a fresh pool is proposed.
+This bounded fallback was executed in round 10. The implementation also
+contained an optional refinement branch for rejected candidates with improved
+scored-only quality but \texttt{wrong\_format} failures. Its trigger never
+fired in the reported run: no refinement candidate was generated or evaluated,
+so refinement affected neither the incumbent lineage nor reported resource
+totals.
 
 % \section{Mining, Diagnosis, and Evidence Selection}
 % \label{app:mining}

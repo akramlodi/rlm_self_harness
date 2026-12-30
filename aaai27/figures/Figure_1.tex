@@ -81,7 +81,8 @@
     S1 is condensed for display; Figure~\ref{fig:full-repl-contract} gives the
     full \hzero{} S1 template. S10 advertises a name/description index and loads
     bodies on demand; token cost depends on exposure in conversation history or
-    forwarding to children. Each admitted edit changes one surface, and a round
-    may compose several edits on distinct surfaces into one measured candidate.}
+    forwarding to children. Each admitted candidate changes one surface;
+    candidates are evaluated independently and are never merged. Edits
+    accumulate only through promotions across successive rounds.}
     \label{fig:edit-surfaces}
 \end{figure*}

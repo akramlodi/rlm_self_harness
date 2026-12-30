@@ -47,7 +47,11 @@ These are semantic or manifest identities, not Git commit identifiers.
 The optimization objective is macro F1. Per-length non-regression and an
 increase in \texttt{wrong\_format} are vetoes. Recorded token and provider-cost
 changes are audit metrics, not a scalarized objective, and the configured cost
-band is not enforced for this run. Rounds 1--5 use improvement threshold zero;
+band is not enforced for this run. Specifically, the configuration retains a
+diagnostic cost-ratio band of $[0.5,3.0]\times$ the incumbent's mean provider
+cost. The ratio is stored in the decision record but can neither promote nor
+reject a candidate. It is distinct from $\tau_{\mathrm{imp}}$, which gates
+macro-F1 improvement. Rounds 1--5 use improvement threshold zero;
 rounds 6--10 use .01, with round six recomputed after the change. No earlier
 promotion is rewritten. These facts are necessary to reproduce the incumbent
 sequence in the main paper's optimization-trajectory figure.

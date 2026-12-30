@@ -59,7 +59,7 @@
 \usepackage{xspace}
 
 % Author comments are disabled in the submission build.
-\newcommand{\SC}[1]{\textcolor{red}{Simon : #1}}
+\newcommand{\SC}[1]{}
 \newcommand{\JB}[1]{}
 
 % Convenience macros
@@ -163,28 +163,7 @@ under Multi-Metric Evaluation}
 % Recursive language models (\rlms) extend bounded-context models to long inputs,
 % but shift substantial behavior into a hand-engineered harness governing
 % decomposition, recursion, execution, and answer extraction. 
-We adapt \sh{} to \rlms: a minimal initial harness is put in place to allow a language model to use various tools to solve complex tasks (the OOLONG-pairs benchmark) and to improve it's own RLM harness in light of the difficulties encountered during tasks.
-% one frozen DeepSeek-V4-Flash model diagnoses verifier-grounded failures
-% and proposes minimal edits to ten typed harness surfaces. We run ten rounds on
-% OOLONG-Pairs at 8K, 16K, and 32K contexts, then freeze the resulting harness and
-% audit quality, resource use, reliability, stochasticity, length shift, and
-% cross-task transfer.
-
-Adaptive validation suggests a clear improvement: F1 rises from .5729 to .8091
-(+41\% relative), while tokens, cost, and terminal failures fall. 
-% On a frozen 48-task test, the optimized harness improves over its sparse seed \hzero{}
-% (.7442 vs.\ .6967 F1), but its advantage over the stronger hand-authored
-% \hzerostar{} is unresolved (.7442 vs.\ .7248; 95\% CI $[-.0521,.0935]$) and
-% requires 2.17$\times$ as many tokens. At nominal 262K---about $8.2\times$ the
-% longest optimization context---it retains a 6.5\% observed F1 advantage over \hzerostar{}. 
-
-Yet the improvements fail to carry over to the unrelated OBLIQ-Bench Math task.
-% , it falls 50.2\%
-% below \hzerostar{} (.0517 vs.\ .1040 NDCG@10; paired 95\% CI
-% $[-.0914,-.0175]$)
-Thus scalar-guided self-harnessing finds useful but
-task-dependent trade-offs: adaptive validation alone does not establish robust
-improvement. 
+We introduce an RLM-specific extension of \sh{} that discovers structured harness edits from execution failures and selects them by quality under reliability constraints. We then audit the frozen result across quality, reliability, and efficiency. Over ten rounds on OOLONG-Pairs, adaptive validation F1 rises from .5729 to .8091 (+41\% relative) while token use, cost, and terminal failures fall. On a separate frozen OOLONG-Pairs test, the optimized harness improves over its sparse starting point, but its observed quality advantage over a strong hand-authored reference is inconclusive and requires substantially more tokens. Transfer results are mixed: quality and formatting reliability deteriorate on the unrelated OBLIQ-Bench Math task, whereas on unseen OOLONG-real transcripts, no clear quality difference is observed while efficiency and formatting reliability improve. Thus scalar-guided self-harnessing can discover useful but task-dependent trade-offs, and adaptive validation alone does not establish robust harness improvement.
 %``Pareto-aware'' here describes the frozen multi-metric audit, not the optimizer's historical promotion rule.
 \end{abstract}
 
@@ -213,21 +192,26 @@ repair a particular model--task pair; both require new training or continued
 expert effort. A complementary approach is to let the model inspect its own
 execution evidence and edit the scaffold directly.
 
-We introduce an RLM-specific adaptation of \sh{}~\citep{zhang2026selfharness} allowing a Recursive Language Model to iteratively improve its own harness.
-% verifier-grounded attribution over typed control surfaces, independent
-% single-surface candidates, tournament screening, bounded re-attribution, and
-% stratified constrained promotion. The optimizer is deliberately \emph{not}
-% described as Pareto-aware: F1 is primary, per-length and formatting checks are
-% constraints, and tokens and cost do not determine every decision. 
+We introduce an RLM-specific extension of
+\sh{}~\citep{zhang2026selfharness} that discovers structured harness edits from
+verifier-supported execution failures. Unlike the original coding-agent
+formulation, our procedure searches declared recursive-control surfaces,
+evaluates single-surface candidates independently, and promotes edits under
+length-stratified quality and formatting constraints.
 We therefore ask three questions:
 \emph{(1) can a frozen language model identify recurring failures in its own
 recursive behavior and convert them into useful targeted harness edits;
 (2) is the resulting harness competitive with hand-designed RLM references;
-and (3) do its gains survive multi-metric frozen evaluation at both unseen
-lengths and an unseen task?} The last question deliberately tests beyond the
+and (3) do its gains survive multi-metric frozen evaluation at unseen
+lengths, an unseen task, and real-world data from the same benchmark family?}
+The last question deliberately tests beyond the
 optimization regime: search uses 8K, 16K, and 32K OOLONG-Pairs contexts, whereas
 the long-context audit uses nominal 262K inputs, about $8.2\times$ the longest
-optimization context, and the transfer audit uses the harness optimized for OOLONG-Pairs on the OBLIQ-Bench Math benchmark.
+optimization context; the cross-task audit applies the harness optimized for
+OOLONG-Pairs to the OBLIQ-Bench Math benchmark; and the synthetic-to-real
+audit applies it, without further optimization, to OOLONG-real, the
+real-transcript counterpart of the synthetic OOLONG split OOLONG-Pairs is
+built from.
 
 These questions also create a reproducibility problem. Candidate harnesses are
 selected through repeated access to held-out validation data, stochastic model
@@ -238,27 +222,17 @@ adaptive threshold intervention, freeze all compared harnesses, and separately
 audit quality, tokens, provider cost, terminal failures, stochastic
 instability, length shift, and cross-task transfer.
 
-The ten-round loop greatly improves the harness's performance, 
-% adaptive validation record, 
+The ten-round loop greatly improves the harness's adaptive validation score,
 but the frozen final harness is not a clear improvement over a
 pinned upstream prompt. It improves observed F1 and failures while consuming
-substantially more tokens, and its F1 advantage is statistically unresolved on
-the available 48-task test. A task-specific algorithm remains much stronger,
+substantially more tokens, and its F1 interval relative to that reference
+crosses zero on the available 48-task test. A task-specific algorithm remains much stronger,
 and cross-task transfer is negative. 
 
 % These are useful negative results: they
 % show exactly why reproducible reporting must preserve all attempts, disclose
 % adaptive interventions, and separate optimization evidence from final tests.
 
-\par\smallskip
-\noindent The rest of the paper is organized as follows:
-\begin{itemize}
-    \item Related work and contributions.
-    \item RLM preliminaries and self-harness optimization.
-    \item Experimental setup and evaluation protocol.
-    \item Results, including length generalization and cross-task transfer.
-    \item Limitations and future work.
-\end{itemize}
 
 
 % ================================================================================================
@@ -267,30 +241,49 @@ and cross-task transfer is negative.
 
 \section{Related Work}
 
-\paragraph{Harness engineering for recursive agents.}
-Prime Agent extends RLMs with a persistent environment and a Continual Harness
-that maintains histories, memories, skills, and subagent specifications across
-trajectories~\citep{karten2026primeagent}. It accumulates state but does not
-optimize harness control logic; we instead discover and validate targeted edits.
+\paragraph{RLM harness optimization.}
+RLM behavior depends substantially on its surrounding harness. Prime Agent
+extends RLMs with a persistent environment and a Continual Harness that
+maintains state across trajectories~\citep{karten2026primeagent}. Other work
+directly optimizes harness behavior: Agentic Harness Engineering and
+Self-Harness use execution traces, editable components, and outcome-based
+validation to improve coding-agent harnesses
+\citep{lin2026agenticharness,zhang2026selfharness}. Harness-R1 instead trains
+a dedicated harness engineer, while HarnessForge and HarnessX jointly adapt
+harnesses and model policies
+\citep{shao2026harnessr1,chen2026harnessforge,chen2026harnessx}. We extend
+trace-guided harness optimization to RLMs, where recursion, sub-call
+decomposition, execution instructions, and answer extraction are themselves
+editable control decisions. Unlike methods that update model weights or use
+an auxiliary trained engineer, our proposer and executor use the same frozen
+model.
 
-\paragraph{Self-optimizing harnesses.}
-Agentic Harness Engineering uses traces, explicit editable components, and
-outcome validation to improve coding-agent harnesses~\citep{lin2026agenticharness};
-Self-Harness likewise targets coding tasks~\citep{zhang2026selfharness}. We
-extend this direction to RLMs, where recursion and sub-call decomposition are
-themselves editable control decisions.
+\paragraph{Evaluating evolved harnesses.}
+Iterative harness optimization introduces a selection problem because successive
+candidates receive repeated task feedback. Rethinking the Evaluation of Harness
+Evolution consequently argues for comparisons under matched inference and
+feedback budgets~\citep{wang2026rethinkeval}. Recursive Harness
+Self-Improvement evaluates each revision against its predecessor on the tasks
+being tuned~\citep{lee2026rhi}. We study a complementary setting: after
+optimization, we freeze the selected harness and compare it with fixed
+references on separate test instances, longer contexts, a shifted real-data
+distribution, and an unrelated task. Disentangling Harness Evolution further
+distinguishes a model's ability to propose useful harness updates from its
+ability to benefit from them~\citep{lin2026disentangling}; because our frozen
+model serves as both proposer and executor, our study does not separate these
+capabilities.
 
-\paragraph{Harness optimization through model co-evolution.}
-Another line of work uses a separate model or joint optimization to improve harnesses. Harness-R1 trains a dedicated harness engineer using reinforcement learning to generate executable harness patches from agent failures~\citep{shao2026harnessr1}. HarnessForge and HarnessX further investigate joint harness and policy evolution, using failure signals and structured harness components to guide optimization~\citep{chen2026harnessforge,chen2026harnessx}. In contrast, our approach uses the same frozen model for proposing and executing harness changes, with no weight updates or auxiliary trained engineer. This isolates the contribution of harness optimization itself.
-
-\paragraph{Evaluating harness evolution.}
-Recent work has also highlighted the difficulty of evaluating automatically evolved harnesses. Rethinking the Evaluation of Harness Evolution argues that improvements should be compared against task-level search under matched inference and feedback budgets, since iterative harness evolution may otherwise benefit from additional search~\citep{wang2026rethinkeval}. Harness-Bench provides a shared benchmark for evaluating harness effects across models and execution environments~\citep{yao2026harnessbench}. Recursive Harness Self-Improvement reports that a lightweight, trajectory-local harness optimizer raises the test-time-scaling ceiling and even outperforms a provider-built dynamic multi-agent harness at lower cost~\citep{lee2026rhi}; its wins, however, are judged by comparing each harness revision against its immediate predecessor on the same tasks being tuned, with no frozen held-out split and no cross-task transfer check. Our evaluation addresses this gap directly: we freeze the optimized harness before testing, evaluate only on held-out instances (including, for OOLONG-Pairs, inputs longer than any used in optimization), compare against a hand-designed harness never used as a seed, and additionally test transfer to an unrelated task.
-
-\paragraph{Harness benefit and model capability.}
-Finally, Disentangling Harness Evolution separates harness-updating from
-harness-benefit: models may differ in producing useful updates and in using
-them correctly~\citep{lin2026disentangling}. Our shared frozen proposer and
-executor necessarily mixes these two capabilities.
+\paragraph{Harness adaptation versus weight adaptation.}
+Concurrent work argues that well-designed RLM harnesses support compositional
+generalization by producing locally in-distribution subproblems, and demonstrates
+length and domain transfer after training model weights inside a fixed
+harness~\citep{zhang2026compositional}. That work evaluates OOLONG-Real and
+OBLIQ-Bench Math, which we also use as transfer tests, but the adaptation axes
+are different: it holds the harness fixed and updates the model, whereas we
+hold the model fixed and optimize the harness. Our experiments therefore test
+whether harness-only adaptation transfers without corresponding weight
+updates. The two approaches are complementary, and jointly adapting harness
+structure and model capabilities is a natural direction for future work.
 
 % \section{Contributions}
 
@@ -322,14 +315,15 @@ executor necessarily mixes these two capabilities.
 Our work makes the following contributions:
 
 \begin{itemize}
-    \item \textbf{A simple self improvement framework applied to RLM.}
-    We apply self-optimizing harnesses to Recursive Language Models in order
-    to have the RLM itself study its failures and improve its harness.
+    \item \textbf{RLM-specific self-harness optimization.}
+    We extend \sh{} to recursive language models with structured harness edits
+    discovered from verifier-supported execution failures and selected under
+    length-stratified quality and formatting constraints.
 
-    \item \textbf{A study of generalization capacities.}
-    We apply the harness obtained through the self-improvement process to
-    other tasks and to longer instances of the same task used for
-    self-improvement in order to study how well the improvements generalize.
+    \item \textbf{A multi-metric study of generalization.}
+    We freeze the optimized harness and evaluate quality, reliability, and
+    efficiency across longer inputs, an unrelated task, and real transcripts
+    from the same benchmark family.
 
     \item \textbf{A reproducible self-harnessing study.}
     We expose ten declared RLM harness surfaces and save every candidate and
@@ -345,7 +339,9 @@ Our work makes the following contributions:
 \section{Limitations}
 \label{sec:limitations}
 The 48-task length test yields only 16 independent tasks per stratum, and its
-confidence intervals remain wide. Besides, nothing tests whether the results would hold for a different model family than the Deepseek one used for the experiments.
+confidence intervals remain wide. Each task uses a distinct record collection,
+so no collection is shared across frozen-test tasks. Nothing tests whether the
+results would hold for a model family other than the DeepSeek model used here.
 % Provider sampling is not guaranteed to be
 % stationary across dates. The same model proposes and executes edits, so results
 % may not transfer to other model families. Diagnosis text is model judgment, not
@@ -354,9 +350,10 @@ confidence intervals remain wide. Besides, nothing tests whether the results wou
 % provider charges only and omits host-side computation, favoring deterministic
 % $\lambda$-RLM operations. 
 % OBLIQ is primarily a cross-task audit; a separate
-% five-round attempt promoted nothing (Supplement Appendix~I), but cannot
+% five-round attempt promoted nothing (Supplement Appendix~E), but cannot
 % establish that OBLIQ is unoptimizable.
-While we do not expect the results would shift significantly, there would be value in performing larger frozen tests with multiple optimizer seeds, different benchmarks, and other models.
+Larger frozen tests with multiple optimizer seeds, different benchmarks, and
+other models are therefore important next steps.
 
 % \paragraph{Broader impacts.}
 % Harness optimization could reduce manual engineering and improve the use of
@@ -374,20 +371,26 @@ The study supports two distinct conclusions. First, the verifier-grounded
 optimizer discovers a harness with much better adaptive validation behavior and
 fewer formatting failures. Second, search success does not make the final
 harness unconditionally better. Frozen evaluation identifies a
-quality--efficiency frontier, unresolved
+quality--efficiency frontier, inconclusive
 quality differences between generic harnesses, a decisive advantage for a
-task-specific algorithm, and negative transfer to different tasks. 
+task-specific algorithm, negative transfer to a different task, and a third,
+distinct outcome on real-world data from the same benchmark family: quality
+differences remain inconclusive rather than turning negative, while the
+efficiency and format-robustness gains persist.
 
-In future work, the task specificity of the improvements produced by this framework may be improved by introducing randomness in the selection of the tasks among datasets, such that the self improvement step be unable to rely on knowledge specific to a given task to produce improvements.
+Future work should test multi-environment optimization in which proposal rounds
+sample tasks from several datasets. This would reduce the optimizer's ability
+to specialize every edit to one task family and directly test whether the
+self-improvement procedure can discover more transferable control policies.
 
 % AAAI sets the bibliography style itself (aaai2027.bst) — no \bibliographystyle.
 \bibliography{aaai27/references}
 
 % MultiRobust@AAAI-27's submission form has a separate, optional "Supplementary
 % Material" upload that explicitly includes appendices; the appendix content
-% (surfaces, mining/diagnosis, proposal, validation, protocol, measurement,
-% preliminary runs, reproducibility) therefore lives in
-% aaai2027_supplementary.tex instead of being \input here. This file alone is
+% (runtime and surfaces, implementation departures, protocol, direct OBLIQ
+% optimization, and reproducibility) therefore lives in
+% aaai2027_supplementary_appendix.tex instead of being \input here. This file alone is
 % the self-contained main submission PDF (build with
 % scripts/build_aaai27_paper.sh); build the supplementary PDF separately with
 % scripts/build_aaai27_supplementary.sh.

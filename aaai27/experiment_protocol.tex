@@ -11,9 +11,12 @@ Model weights, decoding configuration, verifier, resource limits, and editable
 surface schema remain fixed.
 
 \paragraph{Optimization split.}
-The ten-round run blends nominal 8K, 16K, and 32K contexts.
-\SC{Needs clarification on the definition of context size. Number of token in each single instance?}
-Mining and
+The ten-round run uses three nominal per-instance input-size strata: 8K, 16K,
+and 32K tokens. Each task instance contains one record collection selected for
+the corresponding nominal window; these labels do not denote aggregate tokens
+consumed across tasks or recursive calls. Removing labels and adding task
+instructions changes the realized prompt size, so we treat 8K/16K/32K as
+nominal strata and report measured usage separately. Mining and
 validation tasks are role-disjoint. Each fully evaluated subject has 24
 validation tasks (eight per length) and three attempts per task. The loop starts
 from sparse \hzero{}; its final promoted incumbent is denoted \shrlm. Validation
@@ -27,15 +30,15 @@ so it is evidence about the search trajectory rather than a final test.
 \toprule
 Setting & Executed value \\
 \midrule
-Optimization strata & 8K / 16K / 32K tokens \\
+Per-instance nominal strata & 8K / 16K / 32K tokens \\
 Mining / validation tasks & 8 / 8 per stratum \\
 Screening subset $|V_s|$ & 6 tasks (2 per stratum) \\
 Attempts $m,v,v_s$ & 2 / 3 / 1 per task \\
 Candidate ceiling $k$ & 4 single-surface edits per round \\
-Round ceiling / patience $T,p$ & 10 / 3; temporarily 15 / 4, unenforced \\
+Round ceiling / patience $T,p$ & 10 / 3 \\
 $\tau_\ell$ (8K / 16K / 32K) & .143542 / .143708 / .243833 \\
 $\tau_{\mathrm{imp}}$ & 0 (R1--R5); .01 (R6--R10) \\
-Cost band & $[0.5,3.0]\times$; recorded, not enforced \\
+Cost constraint & None; provider cost recorded for audit \\
 Fallbacks & re-attribution (R10); no refinement executed \\
 RLM caps & 45+3 iterations; depth 3; \$2; 3600 s \\
 Decoding & temperature 0; top-$p$ .95; 8192 output tokens \\
@@ -76,13 +79,39 @@ We compare four immutable conditions, all using the same frozen model endpoint:
   equivalent generic harness.
 \end{itemize}
 
+These conditions answer different questions rather than forming a fully
+matched leaderboard: \hzero{} measures improvement over the optimization seed,
+\hzerostar{} is a strong generic hand-authored reference, and
+$\lambda$-RLM is a task-specific algorithmic reference. Its quality, failures,
+model-token use, and provider charges are measured on the same tests, but its
+total systems cost is not directly comparable because host-side computation is
+not metered for any method.
+
 The primary frozen test contains 48 OOLONG-Pairs tasks, 16 at each of 8K, 16K,
 and 32K, with two fresh attempts per task (96 runs per method). A second frozen
 test contains 40 tasks at a nominal 262K window, also with two attempts (80 runs
-per method). For transfer, we apply \hzero{},
+per method). For cross-task transfer, we apply \hzero{},
 \hzerostar{}, and the frozen round-10 harness without further optimization to
 the same 40-query full-corpus OBLIQ-Bench Math split, two attempts per query,
 scored by NDCG@10.
+
+The 48 primary-test tasks are independent: each uses a distinct record
+collection, and no collection is shared across test tasks. The two attempts for
+one task are repeated stochastic measurements of that task and are retained as
+one cluster in uncertainty estimation.
+
+For synthetic-to-real transfer, we apply the same three harnesses, again
+without further optimization, to OOLONG-real~\citep{bertsch2025oolong}: real
+Critical Role actual-play Dungeons \& Dragons transcripts, the human-authored
+counterpart to the synthetic \texttt{trec\_coarse} split OOLONG-Pairs is
+reconstructed from. Unlike OOLONG-Pairs' pair-matching task, OOLONG-real poses
+free-form numeric questions over the transcript, so we score mean partial
+credit ($0.75^{|\text{gold}-\text{produced}|}$) rather than F1; $\lambda$-RLM
+has no adapter for this free-form structure and is omitted. We draw 40
+instances at episode-count 3 ($\sim$147K tokens, longer than any optimization
+input), two attempts per instance (80 runs per method). This partial-credit
+curve is the benchmark environment's numeric-answer evaluator: exact answers
+score 1, and credit decays geometrically with absolute integer error.
 
 \paragraph{Pareto-aware frozen evaluation.}
 We report all-attempt mean quality, total recorded input-plus-output tokens,
@@ -90,7 +119,8 @@ provider cost, and terminal failures. Stochastic instability is the mean
 absolute F1 difference between the two attempts for each task. Uncertainty for
 quality differences uses a paired nonparametric bootstrap over tasks (not over
 attempts), with attempts for a task resampled as one cluster and 95\% percentile
-intervals. The executed promotion rule observes primary quality $Q$ plus its
+intervals. Distinct record collections make tasks independent sampling units
+on the primary frozen test. The executed promotion rule observes primary quality $Q$ plus its
 hard constraints. A scalar comparison can therefore prefer $A$ to $B$ whenever
 $Q(A)>Q(B)$ even if $A$ consumes more tokens, costs more, or fails more often.
 For the frozen audit we instead retain the full benefit-oriented vector
@@ -109,8 +139,14 @@ not a single winner. This prevents a small quality increase from hiding an
 arbitrarily large resource regression. 
 ``Pareto-aware'' refers specifically to frozen comparison and deployment audit; the executed
 optimizer remains a constrained scalar-quality search. Provider cost does not
-include host compute. Because the deterministic host computation used by
-$\lambda$-RLM is unpriced, formal resource-dominance claims are restricted to
-the three generic harnesses; $\lambda$-RLM is reported as a specialized
-quality-and-reliability reference rather than a fully cost-comparable point on
-that frontier.
+include host compute and is taken from OpenRouter's returned usage accounting,
+rather than reconstructed by multiplying aggregate tokens by a single rate.
+Token totals and provider cost are therefore treated as separate measured
+objectives: their percentage changes need not be proportional because the
+input/output composition and provider-side accounting can differ across
+methods and tasks.
+Formal resource-dominance claims are restricted to the three generic harnesses.
+$\lambda$-RLM is reported as a specialized quality-and-reliability reference:
+its model-token use and provider charges are directly observed, but those
+charges are not a complete end-to-end cost measure because its task-specific
+deterministic host operations are not metered.
